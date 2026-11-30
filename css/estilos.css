@@ -2173,3 +2173,7 @@ main { min-height: 100vh; min-height: 100svh; }
 .stockrow .item__agotada, .stockrow .item__ok, .stockrow .item__talles > span { color: #d8b483; border-color: rgba(241, 230, 212, .3); }
 .stockrow .item__talles button { border-color: rgba(241, 230, 212, .4); color: var(--crema-luz, #f1e6d4); }
 .stockrow .item__talles button:hover { background: var(--crema-luz, #f1e6d4); color: var(--tabaco, #3d2619); }
+
+/* armador: la medida del cinto funcional */
+.field--medida { max-width: 260px; margin: 6px 0 4px; }
+.field--medida input { font-size: 22px; }

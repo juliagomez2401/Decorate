@@ -45,7 +45,7 @@
   const PIEZAS = {
     cinto: {
       nombre: 'Cinto', titulo: 'Armá tu cinto', bajada: 'Elegís el tipo, la forma, cómo se combinan los cueros, la hebilla y el detalle final. Lo ves con el cuero real y sabés cuánto sale antes de pedirlo.',
-      state: { tipo: null, forma: null, cuero: null, combo: null, union: null, cuero2: null, cierre: null, hebilla: null, deco: null, lado: null, tramo: null, metal: null, metalCierre: null, talle: null },
+      state: { tipo: null, forma: null, cuero: null, combo: null, union: null, cuero2: null, cierre: null, hebilla: null, deco: null, lado: null, tramo: null, metal: null, metalCierre: null, talle: null, medida: null },
       precio: (st) => { const t = find(D.tipos, st.tipo); if (!t) return { min: Math.min(...D.tipos.map((x) => x.min)), max: Math.max(...D.tipos.map((x) => x.max)) }; let x = 0; [[D.hebillas, st.hebilla], [D.uniones, st.union], [D.deco, st.deco]].forEach(([l, id]) => { const o = find(l, id); if (o) x += o.price; }); return { min: t.min + x, max: t.max + x }; },
       pasos: [
         { key: 'tipo', label: 'Tipo', titulo: '¿Qué cinto buscás?', hint: 'El funcional ajusta el pantalón; la faja es ancha y va sobre la ropa.', opciones: () => D.tipos.map((t) => ({ ...t, name: t.id === 'decorativo' ? 'Faja (decorativo)' : t.name, etiqueta: S.range(t.min, t.max) })) },
@@ -69,7 +69,10 @@
         { key: 'tramo', label: 'Largo', titulo: '¿Cuánto ocupan los flecos?', hint: 'Empiezan donde se juntan los cueros y siguen hacia atrás.', si: (st) => st.deco === 'flecos', opciones: () => TRAMO },
         METAL((st) => ['remaches', 'ondulada', 'acordonada'].includes(st.union) || ['tachas', 'tachas-medio', 'zigzag'].includes(st.deco)),
         { key: 'metalCierre', label: 'Broches', titulo: 'El color de los broches', hint: 'Los tres broches del costado.', si: (st) => st.tipo === 'decorativo' && st.cierre === 'broches', opciones: () => D.metales.filter((o) => !o.soloEstrellas).map((o) => ({ ...o, etiqueta: 'Incluido' })) },
-        { key: 'talle', label: 'Talle', titulo: 'Tu talle', hint: 'Tu talle es tu medida de cintura menos 15. Por ejemplo, si tu cintura mide 100 cm, tu talle es 85. Si no lo sabés, elegí «No sé mi talle».', opciones: () => TALLES_CINTO },
+        // el funcional va a medida exacta: el contorno donde se usa (la faja sigue con talle)
+        { key: 'medida', label: 'Medida', tipo: 'medida', titulo: 'Tu medida', si: (st) => st.tipo === 'funcional', min: 50, max: 160,
+          hint: 'Si tenés un cinto que te quede bien, medilo estirado desde donde se engancha la hebilla hasta el agujero que usás. Si no, pasá un centímetro por las presillas del pantalón, donde lo vas a usar.' },
+        { key: 'talle', label: 'Talle', si: (st) => st.tipo !== 'funcional', titulo: 'Tu talle', hint: 'Tu talle es tu medida de cintura menos 15. Por ejemplo, si tu cintura mide 100 cm, tu talle es 85. Si no lo sabés, elegí «No sé mi talle».', opciones: () => TALLES_CINTO },
       ],
       describir: (st) => [
         find(D.tipos, st.tipo) && (st.tipo === 'decorativo' ? 'Faja' + (st.forma ? ' ' + { recta: 'recta', asimetrica: 'asimétrica', mono: 'moño', cruzada: 'cruzada' }[st.forma] : '') : 'Cinto funcional'),
@@ -77,7 +80,7 @@
         st.cierre === 'broches' && 'Cierra con broches al costado' + (st.metalCierre ? ' (' + nombre(D.metales, st.metalCierre).toLowerCase() + ')' : ''),
         find(D.hebillas, st.hebilla) && 'Hebilla ' + find(D.hebillas, st.hebilla).name.toLowerCase(),
         st.union && st.union !== 'ninguna' && 'Unión ' + find(D.uniones, st.union).name.toLowerCase(),
-        st.deco && st.deco !== 'no' && nombre(D.deco, st.deco) + (st.deco === 'flecos' ? ' de 40 cm' + (st.lado ? ' a la ' + st.lado : '') + (st.tramo ? ', a lo largo de ' + nombre(TRAMO, st.tramo).toLowerCase() : '') : ''), metalTxt(st), st.talle && (st.talle === 'nose' ? 'Talle a confirmar por WhatsApp' : 'Talle ' + st.talle)].filter(Boolean),
+        st.deco && st.deco !== 'no' && nombre(D.deco, st.deco) + (st.deco === 'flecos' ? ' de 40 cm' + (st.lado ? ' a la ' + st.lado : '') + (st.tramo ? ', a lo largo de ' + nombre(TRAMO, st.tramo).toLowerCase() : '') : ''), metalTxt(st), st.medida && (st.medida === 'nose' ? 'Medida a confirmar por WhatsApp' : `Medida ${st.medida} cm (de la hebilla al agujero)`), st.talle && (st.talle === 'nose' ? 'Talle a confirmar por WhatsApp' : 'Talle ' + st.talle)].filter(Boolean),
       nota: (st) => (st.tipo === 'funcional' ? 'En el cinto funcional, el precio final depende del cuero.' : ''),
     },
     tarjetero: {
@@ -271,6 +274,12 @@
       h = `<h2 class="step__title">${typeof p.titulo === 'function' ? p.titulo(state) : p.titulo}</h2><p class="step__hint">${typeof p.hint === 'function' ? p.hint(state) : p.hint}</p>
         <div class="swatches">${lista.map((c) => swatch(p.key, c, state[p.key] === c.id, state[p.key] === c.id ? '✓' : '')).join('')}</div>
         ${selLine()}`;
+    } else if (p.tipo === 'medida') {
+      const v = state[p.key];
+      h = `<h2 class="step__title">${p.titulo}</h2><p class="step__hint">${p.hint}</p>
+        <div class="field field--medida"><label for="b-medida">Medida en centímetros</label><input id="b-medida" data-medida type="text" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="b-medida-msg" value="${v && v !== 'nose' ? esc(v) : ''}"></div>
+        <p class="step__msg" id="b-medida-msg" data-medida-msg aria-live="polite"></p>
+        <div class="opts">${optRow(p.key, { id: 'nose', name: 'No sé mi medida', desc: 'Lo vemos juntos por WhatsApp antes de hacerlo.' })}</div>`;
     } else if (p.fotos) {
       h = `<h2 class="step__title">${typeof p.titulo === 'function' ? p.titulo(state) : p.titulo}</h2><p class="step__hint">${typeof p.hint === 'function' ? p.hint(state) : p.hint}</p>
         <div class="hcards">${p.opciones(state).map((o) => hebillaCard(p.key, o, p.fotos)).join('')}</div>`;
@@ -279,7 +288,7 @@
         <div class="opts">${p.opciones(state).map((o) => optRow(p.key, o)).join('')}</div>`;
     } else {
       const filas = P.pasos.filter((x) => !x.si || x.si(state)).map((x) => {
-        const v = x.tipo === 'cueros' ? state.cueros.map(cueroName).join(', ') : x.tipo === 'cuero' ? cueroName(state[x.key]) : ((x.opciones(state).find((o) => o.id === state[x.key]) || {}).name || '');
+        const v = x.tipo === 'cueros' ? state.cueros.map(cueroName).join(', ') : x.tipo === 'cuero' ? cueroName(state[x.key]) : x.tipo === 'medida' ? (state[x.key] === 'nose' ? 'A confirmar por WhatsApp' : state[x.key] + ' cm') : ((x.opciones(state).find((o) => o.id === state[x.key]) || {}).name || '');
         return `<li><span>${x.label}</span><span>${esc(v)}</span></li>`;
       }).join('');
       const nota = [P.notaPrecio, P.nota && P.nota(state)].filter(Boolean);
@@ -361,6 +370,7 @@
       return;
     }
     state[group] = id;
+    if (group === 'medida') { const i = $('[data-medida]'), m = $('[data-medida-msg]'); if (i) { i.value = ''; i.removeAttribute('aria-invalid'); } if (m) m.textContent = ''; }
     if (group === 'detalle' && id === 'no') state.cuero2 = null;
     if (group === 'cuero' && state.cuero2 === id) state.cuero2 = null;
     $$(`[data-group="${group}"]`).forEach((o) => { o.setAttribute('aria-pressed', o.dataset.id === id); const b = o.querySelector('.swatch__badge'); if (b) b.textContent = o.dataset.id === id ? '✓' : ''; });
@@ -370,6 +380,18 @@
     render(false);
   });
   builder.addEventListener('input', (e) => {
+    if (e.target.matches('[data-medida]')) {
+      const p = pasos()[state.step], i = e.target;
+      i.value = i.value.replace(/\D/g, '');
+      const n = Number(i.value), bien = n >= p.min && n <= p.max, corto = i.value.length < 2 || (i.value.length < 3 && n < p.min && n * 10 <= p.max);
+      state.medida = bien ? String(n) : null;
+      i.setAttribute('aria-invalid', !bien && !corto);
+      $('[data-medida-msg]').textContent = !bien && !corto ? `Revisá la medida: tiene que ir de ${p.min} a ${p.max} cm.` : '';
+      $$('[data-group="medida"]').forEach((o) => o.setAttribute('aria-pressed', 'false'));
+      el.caption.textContent = P.describir(state).join(' · ');
+      renderSteps(); renderNav();
+      return;
+    }
     const f = e.target.dataset.field;
     if (!f) return;
     state[f] = e.target.value;
