@@ -2138,7 +2138,8 @@ body:has(.elegir:not([hidden])) .wa-float { transform: none; }
 .item__add:hover { background: var(--tinta); color: var(--crema); }
 .item__agotada, .item__ok { display: grid; place-items: center; min-height: 40px; margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--cuero); border: 1px dashed var(--linea); }
 .item__ok { border-style: solid; }
-.item--agotada .item__img img { opacity: .55; }
+.item--agotada .item__img > img:first-child { opacity: .55; }
+.item--agotada .item__img .item__alt { display: none; }
 .item__talles { display: grid; gap: 6px; }
 .item__talles > span { font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--cuero); }
 .item__talles > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
