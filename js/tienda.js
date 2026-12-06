@@ -703,24 +703,35 @@
           let foto = null;
           if (it.img3d) foto = await DTNube.subirFoto(it.img3d);
           else if (it.foto) foto = abs(S.fotoSrc(it.foto));
+          // lo que eligió en el armador, para volver a verlo en 3D desde el panel
+          let armado = null;
+          if (it.kind !== 'stock' && typeof it.key === 'string' && it.key.includes('|')) {
+            try { const st = JSON.parse(it.key.slice(it.key.indexOf('|') + 1)); delete st.step; delete st.nota; armado = { p: it.key.slice(0, it.key.indexOf('|')), st }; } catch (e) { armado = null; }
+          }
           items.push({
             tipo: it.kind, id: it.id || null, nombre: it.name, detalle: it.detail || [], cantidad: it.qty,
             min: it.min * it.qty, max: it.max * it.qty, foto,
             link: it.kind === 'stock' ? abs(`producto.html?id=${it.id}`) : null,
+            ...(armado ? { armado } : {}),
           });
         }
-        const t = Cart.total();
+        const t = Cart.total(), segui = DTNube.codigoSeguimiento();
         const code = await DTNube.crearPedido({
           nombre: st.nombre.trim(), telefono: st.telefono.trim(), pago: st.pago, comentarios: st.nota.trim(),
-          items, total_min: t.min, total_max: t.max,
+          items, total_min: t.min, total_max: t.max, seguimiento: segui,
         });
+        // el link solo se muestra si la base ya guarda el seguimiento (paso 11 de Supabase)
+        let linkSegui = '';
+        try { const v = await DTNube.verPedido(segui); if (v && v.codigo) linkSegui = abs((/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'seguimiento.html' : 'seguimiento') + '?c=' + segui); } catch (e) { linkSegui = ''; }
         const nombre = esc(st.nombre.trim().split(' ')[0]);
         Cart.clear();
         co.querySelector('.co__grid').innerHTML = `<div class="co__done">
           <p class="co__code">Pedido ${esc(code)}</p>
           <h2>Gracias, ${nombre}. Recibimos tu pedido.</h2>
           <p>Te escribimos por WhatsApp al ${esc(st.telefono.trim())} para confirmar precio y fecha. No tenés que mandar nada más.</p>
-          <a class="btn btn--wide" href="tienda.html">Seguir mirando</a>
+          ${linkSegui ? `<p>En este link ves en qué etapa está tu pedido. Guardalo:</p>
+          <a class="btn btn--wide" href="${esc(linkSegui)}">Seguí tu pedido</a>` : ''}
+          <a class="btn ${linkSegui ? 'btn--ghost ' : ''}btn--wide" href="tienda.html">Seguir mirando</a>
         </div>`;
         window.scrollTo(0, 0);
       } catch (err) {

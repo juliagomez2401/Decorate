@@ -218,6 +218,17 @@
   const P = PIEZAS[pid];
   const state = Object.assign({ step: 0, nota: '' }, JSON.parse(JSON.stringify(P.state)));
   if (pid === 'cinto' && find(D.tipos, qs.get('tipo'))) { state.tipo = qs.get('tipo'); state.step = 1; }
+  // modo «ver»: lo abre el panel para mostrar en 3D la pieza tal como la armó el cliente
+  let VER = null;
+  try { VER = qs.get('ver') ? JSON.parse(qs.get('ver')) : null; } catch (e) { VER = null; }
+  if (VER && typeof VER === 'object') {
+    const bien = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v) && String(v).length < 60;
+    Object.keys(P.state).forEach((k) => {
+      const v = VER[k];
+      if (Array.isArray(v) ? v.length < 10 && v.every((x) => typeof x === 'string' && x.length < 60) : bien(v)) { if (k in VER) state[k] = v; }
+    });
+    document.documentElement.classList.add('ver-3d');
+  }
 
   // textos de la página
   document.title = `${P.titulo} · Decora.te`;
@@ -321,6 +332,7 @@
     el.totals.forEach((t) => { t.textContent = priceText(); });
   }
   function render(full = true) { renderDraw(); renderSteps(); if (full) renderBody(); renderNav(); }
+  if (VER) state.step = pasos().length - 1;
 
   // al volver atrás se borra lo que se había elegido en los pasos de adelante
   function limpiarDesde(i) {
@@ -404,6 +416,8 @@
   el.prevBar.addEventListener('click', () => goStep(state.step - 1));
 
   render(true);
+  // modo «ver»: el 3D ocupa toda la ventana; se avisa para que se acomode al tamaño
+  if (VER) setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
 
   // guía "¿Cómo se usa?": abierta la primera vez que alguien entra; después queda cerrada
   const guia = document.querySelector('[data-guia]');

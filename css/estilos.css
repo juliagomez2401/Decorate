@@ -2178,3 +2178,58 @@ main { min-height: 100vh; min-height: 100svh; }
 /* armador: la medida del cinto funcional */
 .field--medida { max-width: 260px; margin: 6px 0 4px; }
 .field--medida input { font-size: 22px; }
+
+/* seguimiento del pedido (seguimiento.html) */
+.segui .wrap { max-width: 980px; }
+.segui__cargando { color: var(--tinta-suave); }
+[data-segui].is-on > * { animation: segui-sube .8s var(--ease) both; }
+[data-segui].is-on > :nth-child(2) { animation-delay: .06s; }
+[data-segui].is-on > :nth-child(3) { animation-delay: .12s; }
+[data-segui].is-on > :nth-child(4) { animation-delay: .2s; }
+[data-segui].is-on > :nth-child(5) { animation-delay: .28s; }
+@keyframes segui-sube { from { opacity: 0; transform: translateY(16px); } }
+.segui__cod { margin: 0 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--cognac); }
+.segui__t { font-family: var(--serif); font-weight: 300; font-size: clamp(36px, 6vw, 64px); line-height: 1.02; letter-spacing: -.015em; margin: 0; }
+.segui__t em { font-style: italic; }
+.segui__sub { max-width: 52ch; margin: 16px 0 0; font-size: 16px; color: var(--tinta-suave); }
+.segui__sub b { color: var(--tinta); font-weight: 600; }
+/* las etapas: una línea que se va llenando */
+.segui__pasos { position: relative; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); margin: 44px 0 0; padding: 0; }
+.segui__pasos::before, .segui__pasos::after { content: ""; position: absolute; left: 0; top: 6px; height: 2px; background: var(--crema-2); width: calc(100% * 3 / 4); }
+.segui__pasos::after { background: var(--cuero); transform-origin: left; transform: scaleX(calc(var(--k) / 3)); animation: segui-llena 1.4s var(--ease) .5s both; }
+@keyframes segui-llena { from { transform: scaleX(0); } }
+.segui__pasos li { position: relative; z-index: 1; padding: 28px 10px 0 0; }
+.segui__pasos li::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--hueso); border: 2px solid var(--crema-2); transition: background-color .4s, border-color .4s; }
+.segui__pasos li.hecho::before { background: var(--cuero); border-color: var(--cuero); }
+.segui__pasos li.actual::before { background: var(--tinta); border-color: var(--tinta); box-shadow: 0 0 0 6px rgba(94, 65, 48, .16); animation: segui-late 2.4s ease-in-out 1.6s infinite; }
+@keyframes segui-late { 50% { box-shadow: 0 0 0 10px rgba(94, 65, 48, .06); } }
+.segui__pasos b { display: block; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; line-height: 1.35; color: var(--tinta-suave); opacity: .6; }
+.segui__pasos li.hecho b { opacity: .9; }
+.segui__pasos li.actual b { color: var(--tinta); opacity: 1; }
+@media (max-width: 599px) { .segui__pasos b { font-size: 10.5px; letter-spacing: .06em; } }
+/* lo que pidió y el pago */
+.segui__grid { display: grid; gap: 0 56px; margin-top: 50px; border-top: 1px solid var(--linea); }
+@media (min-width: 800px) { .segui__grid { grid-template-columns: 1.35fr 1fr; } }
+.segui__bloque { padding: 26px 0; }
+.segui__bloque h2 { margin: 0 0 18px; font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--tinta-suave); }
+.segui__items { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.segui__items li { display: grid; grid-template-columns: 88px 1fr; gap: 16px; align-items: center; }
+.segui__items img, .segui__items li > span { width: 88px; height: 88px; object-fit: cover; background: var(--crema); }
+.segui__items b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 400; line-height: 1.2; }
+.segui__items small { display: block; margin-top: 4px; font-size: 13.5px; color: var(--tinta-suave); }
+.segui__pago { display: grid; grid-template-columns: 1fr auto; margin: 0 0 22px; }
+.segui__pago dt, .segui__pago dd { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--linea); }
+.segui__pago dt { color: var(--tinta-suave); }
+.segui__pago dd { font-family: var(--serif); font-size: 19px; text-align: right; }
+.segui__pago dd.falta { color: var(--cuero); font-weight: 500; }
+.segui__ok { margin: -8px 0 20px; font-size: 14px; color: var(--cuero); font-weight: 600; }
+.segui__wa { width: 100%; }
+.segui__nota { margin: 14px 0 0; font-size: 13px; color: var(--tinta-suave); }
+
+/* armador en modo «ver» (lo abre el panel): solo el 3D, a toda la ventana, con lo que eligió el cliente */
+html.ver-3d, html.ver-3d body { overflow: hidden; background: #ece0ce; }
+html.ver-3d .builder__stagecol { position: fixed !important; inset: 0 !important; z-index: 9999 !important; width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; background: #ece0ce; }
+html.ver-3d .stage { position: absolute !important; inset: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; max-height: none !important; aspect-ratio: auto !important; border: 0 !important; margin: 0 !important; }
+html.ver-3d .stage__3d { inset: 0 !important; }
+html.ver-3d .stage__aviso, html.ver-3d .wa-float, html.ver-3d .pagebar, html.ver-3d .builder__bar { display: none !important; }
+html.ver-3d .stage__caption { display: none !important; }

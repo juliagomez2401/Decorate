@@ -33,5 +33,16 @@
     return r.json();
   }
 
-  window.DTNube = { subirFoto, crearPedido };
+  // lo que ve el cliente en «Seguí tu pedido» (null si no existe)
+  async function verPedido(c) {
+    const r = await ok(await fetch(`${URL_}/rest/v1/rpc/ver_pedido`, {
+      method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ c }),
+    }));
+    return r.json();
+  }
+
+  // código largo y al azar para el link de seguimiento (32 letras y números)
+  const codigoSeguimiento = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  window.DTNube = { subirFoto, crearPedido, verPedido, codigoSeguimiento };
 })();

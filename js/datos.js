@@ -4,8 +4,8 @@
    Precios en pesos uruguayos, tomados de la lista de precios.
    ========================================================= */
 window.DT = {
-  whatsapp: '59898443336',
-  whatsappVisible: '098 443 336',
+  whatsapp: '59891961489',
+  whatsappVisible: '091 961 489',
   instagram: 'decora___te',
 
   /* ---------- mensajes de la franja superior (se turnan) ---------- */
