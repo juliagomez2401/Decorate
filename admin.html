@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/admin.css?v=12">
+  <link rel="stylesheet" href="css/admin.css?v=13">
 </head>
 <body data-seccion="cargando">
   <!-- celular: barra de arriba con el logo -->
@@ -26,9 +26,12 @@
     <p class="pn-side__sub">Taller</p>
     <nav class="pn-menu" aria-label="Secciones">
       <span class="pn-menu__marca" data-marca aria-hidden="true"></span>
-      <button type="button" data-ir="pedidos" aria-current="page"><span>Pedidos</span><small data-nav-nuevos></small></button>
-      <button type="button" data-ir="tienda"><span>Tienda</span></button>
-      <button type="button" data-ir="precios"><span>Precios<i> y costos</i></span></button>
+      <button type="button" data-ir="pedidos" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 18h4"/></svg><span>Pedidos</span><small data-nav-nuevos></small></button>
+      <button type="button" data-ir="finanzas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2.1 2.9.9 2.9 2.1-1.3 2.1-2.9 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6v1.8M12 16.2V18"/></svg><span>Finanzas</span></button>
+      <button type="button" data-ir="ventas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-6M12 20V8M17 20v-9"/></svg><span>Ventas</span></button>
+      <button type="button" data-ir="materiales"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4-8 4-8-4zM4 8v8l8 4 8-4V8M12 12v8"/></svg><span>Materiales</span><small data-nav-comprar></small></button>
+      <button type="button" data-ir="tienda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8zM9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span>Tienda</span></button>
+      <button type="button" data-ir="precios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.6 3.5H20v7.4l-9.1 9.1a1 1 0 0 1-1.4 0l-6-6a1 1 0 0 1 0-1.4l9.1-9.1z"/><circle cx="16" cy="8" r="1.3"/></svg><span>Precios</span></button>
     </nav>
     <div class="pn-side__pie">
       <a href="https://decorate.com.uy" target="_blank" rel="noopener">Ver la web</a>
@@ -88,7 +91,12 @@
         </div>
       </header>
       <div class="pn-cifras" data-cifras></div>
+      <div class="pn-vistas" role="tablist" aria-label="Ver los pedidos" data-ped-vistas>
+        <button type="button" role="tab" data-ped-vista="tablero" aria-selected="true">Por etapa</button>
+        <button type="button" role="tab" data-ped-vista="semana" aria-selected="false">Por día de entrega</button>
+      </div>
       <div class="pn-tablero" data-tablero></div>
+      <div class="pn-agenda" data-agenda hidden></div>
       <div class="pn-hist">
         <div class="pn-hist__top">
           <h2>Historial</h2>
@@ -98,11 +106,68 @@
       </div>
     </section>
 
+    <!-- finanzas: lo que entra (pagos de los pedidos) y lo que sale (gastos con su ticket) -->
+    <section class="pn-sec" data-vista="finanzas" hidden>
+      <header class="pn-top">
+        <div class="pn-top__t"><p class="pn-top__fecha">Lo que entra y lo que sale</p><h1>Finanzas</h1></div>
+        <div class="pn-top__acc">
+          <select class="pn-mes" data-fin-mes aria-label="Mes"></select>
+          <button class="pn-btn" type="button" data-gasto-nuevo>Cargar gasto</button>
+        </div>
+      </header>
+      <div class="pn-cifras" data-fin-cifras></div>
+      <div class="pn-dos">
+        <div class="pn-caja"><div class="pn-caja__t"><h2>Mes a mes</h2><div class="pn-ley" data-fin-ley></div></div><div data-fin-meses></div></div>
+        <div class="pn-caja"><div class="pn-caja__t"><h2>En qué se gastó</h2></div><div data-fin-cats></div></div>
+      </div>
+      <div class="pn-dos pn-dos--listas">
+        <div><div class="pn-lista__t"><h2>Gastos</h2><span data-fin-ng></span></div><div data-fin-gastos></div></div>
+        <div><div class="pn-lista__t"><h2>Lo que entró</h2><span data-fin-ne></span></div><div data-fin-entradas></div></div>
+      </div>
+    </section>
+
+    <!-- ventas: qué se vende, de dónde vienen los pedidos y quiénes compran -->
+    <section class="pn-sec" data-vista="ventas" hidden>
+      <header class="pn-top">
+        <div class="pn-top__t"><p class="pn-top__fecha">Para decidir qué comprar y dónde anunciar</p><h1>Ventas</h1></div>
+        <div class="pn-top__acc"><select class="pn-mes" data-vt-per aria-label="Período">
+          <option value="30">Últimos 30 días</option><option value="90" selected>Últimos 3 meses</option><option value="365">Último año</option><option value="0">Desde el principio</option>
+        </select></div>
+      </header>
+      <div class="pn-vistas" role="tablist" aria-label="Ver" data-vt-vistas>
+        <button type="button" role="tab" data-vt-vista="numeros" aria-selected="true">Números</button>
+        <button type="button" role="tab" data-vt-vista="clientes" aria-selected="false">Clientes</button>
+      </div>
+      <div data-vt-numeros>
+        <div class="pn-cifras" data-vt-cifras></div>
+        <div class="pn-tres" data-vt-rankings></div>
+      </div>
+      <div data-vt-clientes hidden>
+        <div class="pn-top__acc pn-cli-acc">
+          <input class="pn-buscar" type="search" placeholder="Buscar cliente" data-cli-buscar aria-label="Buscar cliente">
+          <button class="pn-btn pn-btn--borde" type="button" data-cli-copiar>Copiar teléfonos</button>
+        </div>
+        <div data-cli-lista></div>
+      </div>
+    </section>
+
+    <!-- materiales: lo que hay en el taller y la lista de compras -->
+    <section class="pn-sec" data-vista="materiales" hidden>
+      <header class="pn-top">
+        <div class="pn-top__t"><p class="pn-top__fecha">Lo que hay en el taller</p><h1>Materiales</h1></div>
+        <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-compras-copiar>Copiar la lista</button></div>
+      </header>
+      <div class="pn-mt">
+        <div class="pn-caja pn-compras" data-compras></div>
+        <div data-hay></div>
+      </div>
+    </section>
+
     <!-- tienda: las piezas a la venta -->
     <section class="pn-sec" data-vista="tienda" hidden>
       <header class="pn-top">
         <div class="pn-top__t"><p class="pn-top__fecha">Lo que está en la web</p><h1>Tienda</h1></div>
-        <div class="pn-top__acc"><button class="pn-btn" type="button" data-pieza-nueva>Agregar pieza</button></div>
+        <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-ordenar>Ordenar</button><button class="pn-btn" type="button" data-pieza-nueva>Agregar pieza</button></div>
       </header>
       <div class="pn-cifras pn-cifras--filtro" data-st-cifras role="tablist" aria-label="Mostrar"></div>
       <div class="pn-tienda">
@@ -115,6 +180,7 @@
     <section class="pn-sec" data-vista="precios" hidden>
       <header class="pn-top">
         <div class="pn-top__t"><p class="pn-top__fecha">Se guarda solo al cambiar un número</p><h1>Precios y costos</h1></div>
+        <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-subir-precios>Subir precios un %</button></div>
       </header>
       <div class="pn-tabs pn-tabs--pc" role="tablist" data-pc-tabs>
         <button type="button" role="tab" data-pc="cobras" aria-selected="true">Lo que cobrás</button>
@@ -143,8 +209,10 @@
     </div>
   </div>
 
+  <div class="pn-imprimir" data-imprimir aria-hidden="true"></div>
+
   <div class="pn-aviso" data-aviso role="status" aria-live="polite"></div>
 
-  <script src="js/admin.js?v=13"></script>
+  <script src="js/admin.js?v=14"></script>
 </body>
 </html>
