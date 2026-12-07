@@ -165,8 +165,65 @@
      ========================================================= */
   let pedidos = [], filtro = 'todos', busca = '', buscaH = '', animar = true;
 
-  async function traerPedidos() { pedidos = await api('pedidos?select=*&order=creado.desc&limit=2000'); return pedidos; }
-  async function cargar() { await Promise.all([traerPedidos(), cargarNombres()]); pintar(); }
+  async function traerPedidos() { const [r] = await Promise.all([api('pedidos?select=*&order=creado.desc&limit=2000'), cargarNombres()]); pedidos = r; pedidos.forEach(completar); return pedidos; }
+  // los pedidos de antes del 5/12 no guardaban lo que se eligió en el armador: se rearma desde los renglones del pedido
+  const plano = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  function completar(p) { (p.items || []).forEach((i) => { if (!i.armado) { const a = rearmar(i); if (a) i.armado = a; } }); return p; }
+  function rearmar(i) {
+    const D = window.DT; if (!D || i.tipo === 'stock' || i.tipo === 'manual' || !/faja|cinto/.test(plano(i.nombre))) return null;
+    const cu = {}; (D.cueros || []).forEach((c) => { cu[plano(c.name)] = c.id; });
+    if (nombresVt) Object.keys(nombresVt).forEach((k) => { if (k.startsWith('cuero:')) cu[plano(nombresVt[k])] = k.slice(6); });
+    const por = (lista, txt) => (lista || []).find((x) => plano(x.name) === txt);
+    const st = {};
+    (i.detalle || []).forEach((l) => {
+      const s = plano(l); let m;
+      if (s === 'cinto funcional') st.tipo = 'funcional';
+      else if ((m = s.match(/^faja(?: (recta|asimetrica|mono|cruzada))?$/))) { st.tipo = 'decorativo'; if (m[1]) st.forma = m[1]; }
+      else if ((m = s.match(/^hebilla (.+)$/)) && por(D.hebillas, m[1])) { st.hebilla = por(D.hebillas, m[1]).id; st.cierre = 'hebilla'; }
+      else if ((m = s.match(/^union (.+)$/)) && por(D.uniones, m[1])) st.union = por(D.uniones, m[1]).id;
+      else if ((m = s.match(/^metal (.+)$/)) && por(D.metales, m[1])) st.metal = por(D.metales, m[1]).id;
+      else if ((m = s.match(/^cierra con broches al costado(?: \((.+)\))?/))) { st.cierre = 'broches'; if (m[1] && por(D.metales, m[1])) st.metalCierre = por(D.metales, m[1]).id; }
+      else if ((m = s.match(/^talle (\d+)/))) st.talle = m[1];
+      else if (/^talle a confirmar/.test(s)) st.talle = 'nose';
+      else if ((m = s.match(/^medida (\d+)/))) st.medida = m[1];
+      else if (/^medida a confirmar/.test(s)) st.medida = 'nose';
+      else if ((m = (D.deco || []).find((x) => x.id !== 'no' && s.startsWith(plano(x.name))))) {
+        st.deco = m.id;
+        if (m.id === 'flecos') { if (/izquierda/.test(s)) st.lado = 'izquierda'; if (/derecha/.test(s)) st.lado = 'derecha'; if (/22 cm$/.test(s)) st.tramo = 'largo'; else if (/12 cm$/.test(s)) st.tramo = 'corto'; }
+      }
+      else if ((m = s.match(/^(.+?) adelante y atras, (.+) a los costados$/)) && cu[m[1]] && cu[m[2]]) Object.assign(st, { cuero: cu[m[1]], cuero2: cu[m[2]], combo: 'alternado' });
+      else if ((m = s.match(/^(.+?) adelante, (.+) en el resto$/)) && cu[m[1]] && cu[m[2]]) Object.assign(st, { cuero: cu[m[1]], cuero2: cu[m[2]], combo: 'costados' });
+      else if ((m = s.match(/^(.+?) alternado con (.+)$/)) && cu[m[1]] && cu[m[2]]) Object.assign(st, { cuero: cu[m[1]], cuero2: cu[m[2]], combo: 'alternado' });
+      else if ((m = s.match(/^(.+?) con (.+)$/)) && cu[m[1]] && cu[m[2]]) Object.assign(st, { cuero: cu[m[1]], cuero2: cu[m[2]], combo: 'costados' });
+      else if (cu[s] && !st.cuero) Object.assign(st, { cuero: cu[s], combo: 'solo' });
+    });
+    if (!st.tipo || !st.cuero) return null;
+    if (!st.deco) st.deco = 'no';
+    if (st.tipo === 'decorativo' && !st.cierre) st.cierre = 'hebilla';
+    return { p: 'cinto', st, rearmado: true };
+  }
+
+  // lo que pidió, dicho claro para el taller: cada cosa con su nombre (solo los cintos del armador; lo demás, con sus renglones)
+  const FORMA_N = { recta: 'recta', asimetrica: 'asimétrica', mono: 'moño', cruzada: 'cruzada' };
+  function descripcion(i, p) {
+    const a = i.armado, st = a && a.st, D = window.DT;
+    if (!a || a.p !== 'cinto' || !st || !D) return null;
+    const nm = (l, id) => ((l || []).find((x) => x.id === id) || {}).name || lindo(id), N = nombreCu;
+    const R = [['Qué es', st.tipo === 'decorativo' ? 'Faja' + (st.forma ? ' ' + FORMA_N[st.forma] : '') : 'Cinto funcional']];
+    if (st.cuero) R.push(['Cuero', !st.cuero2 ? `${N(st.cuero)}, todo del mismo color` : st.combo === 'alternado' ? `${N(st.cuero)} y ${N(st.cuero2).toLowerCase()}, alternados` : `${N(st.cuero)} y ${N(st.cuero2).toLowerCase()}`]);
+    if (st.cuero2 && st.union && st.union !== 'ninguna') { const u = (D.uniones || []).find((x) => x.id === st.union); R.push(['Unión de los cueros', u ? `${u.name}: ${u.desc.replace(/^Los cueros se unen /, 'se unen ').replace(/\.$/, '').replace(/^./, (l) => l.toLowerCase())}` : lindo(st.union)]); }
+    if (st.cierre === 'broches') R.push(['Cierre', 'Sin hebilla: cierra al costado con tres broches' + (st.metalCierre ? ` (${nm(D.metales, st.metalCierre).toLowerCase()})` : '')]);
+    else if (st.hebilla) R.push(['Hebilla', nm(D.hebillas, st.hebilla), `img/hebilla-${st.hebilla}.png`]);
+    R.push(['Decoración', !st.deco || st.deco === 'no' ? 'Ninguna' : st.deco === 'flecos'
+      ? `Flecos de cuero de 40 cm${st.lado ? `, del lado ${st.lado} de quien la usa` : ''}${st.tramo ? `; ocupan ${st.tramo === 'largo' ? 22 : 12} cm desde donde se juntan los cueros` : ''}`
+      : nm(D.deco, st.deco)]);
+    if (st.metal) R.push(['Color del metal', `${nm(D.metales, st.metal)} (remaches y tachas)`]);
+    if (st.tipo === 'funcional') R.push(['Medida', p && p.medida_ok ? `${p.medida_ok} (confirmada)` : st.medida === 'nose' || !st.medida ? 'No la sabe: hay que pedírsela' : `${st.medida} cm, de donde se engancha la hebilla al agujero que usa`]);
+    else R.push(['Talle', p && p.medida_ok ? `${p.medida_ok} (confirmado)` : st.talle === 'nose' || !st.talle ? 'No lo sabe: hay que pedírselo' : `${st.talle} (cintura de ${Number(st.talle) + 15} cm)`]);
+    return R;
+  }
+  const descHtml = (R) => `<dl class="pn-desc">${R.map(([t, v, img]) => `<div><dt>${esc(t)}</dt><dd>${img ? `<img src="${esc(img)}" alt="" onerror="this.remove()">` : ''}<span>${esc(v)}</span></dd></div>`).join('')}</dl>`;
+  async function cargar() { await traerPedidos(); pintar(); }
 
   // pagos de un pedido (seña, resto…). Los de antes del paso 12 tienen un solo monto "cobrado"
   const pagosDe = (p) => (Array.isArray(p.pagos) && p.pagos.length ? p.pagos
@@ -247,8 +304,8 @@
   // pedido que entró: grande, con todo lo que pidió a la vista
   function tarjetaNueva(p, i) {
     const foto = fotoPedido(p), fl = faltan(p);
-    const items = (p.items || []).map((it) => { const m = mapaCueros(it);
-      return `<span class="pn-nuevo__item"><b>${it.cantidad > 1 ? it.cantidad + ' × ' : ''}${esc(it.nombre)}</b>${(it.detalle || []).map((d) => `<span>${esc(d)}</span>`).join('')}${m && /costado/.test(m.frase) && !(it.detalle || []).some((d) => / adelante/.test(d)) ? `<span class="pn-nuevo__mapa">${esc(m.frase)}</span>` : ''}</span>`; }).join('');
+    const items = (p.items || []).map((it) => { const m = mapaCueros(it), dsc = descripcion(it, p);
+      return `<span class="pn-nuevo__item"><b>${it.cantidad > 1 ? it.cantidad + ' × ' : ''}${esc(it.nombre)}</b>${dsc ? dsc.slice(1).map(([t, v]) => `<span><em>${esc(t)}:</em> ${esc(v)}</span>`).join('') : (it.detalle || []).map((d) => `<span>${esc(d)}</span>`).join('')}${m && /costado/.test(m.frase) ? `<span class="pn-nuevo__mapa">${esc(m.frase)}</span>` : ''}</span>`; }).join('');
     const chips = [fl.length ? `<span class="pn-chip pn-chip--falta">Falta ${esc(lista(fl))}</span>` : '', chipEntrega(p), p.origen !== 'web' ? `<span class="pn-chip">Por ${esc(p.origen)}</span>` : ''].filter(Boolean).join('');
     return `<article class="pn-nuevo" style="--i:${i}">
       <button class="pn-nuevo__abrir" type="button" data-abrir="${p.id}">
@@ -407,7 +464,7 @@
     try {
       const antes = p.estado;
       const [r] = await api(`pedidos?id=eq.${p.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...datos, estado }) });
-      Object.assign(p, r); pintar();
+      Object.assign(p, r); completar(p); pintar();
       // el stock: al pasar al taller se descuenta lo que lleva; si vuelve atrás o se cancela, se devuelve
       const extra = etapa(estado) >= 1 && etapa(antes) < 1 ? await descontar(p) : etapa(estado) < 1 ? await devolver(p) : '';
       aviso(`${codigo(p.id)}: ${(ETAPAS[etapa(estado)] || [, estadoNombre(estado)])[1]}.${p.seguimiento ? ' Ya lo ve en su seguimiento.' : ''}${extra}`, /No se pudieron/.test(extra));
@@ -446,24 +503,24 @@
     const pg = pagosDe(p).map((x) => ({ ...x }));
     const tieneMedida = p.medida_ok || (p.items || []).some((i) => { const st = (i.armado && i.armado.st) || {}; return st.medida === 'nose' || st.talle === 'nose' || /(medida|talle) a confirmar/i.test((i.detalle || []).join(' ')); });
     const TIPO_IT = { stock: 'Pieza de la tienda', manual: 'Cargado a mano' };
-    const items = (p.items || []).map((i) => ({ ...i, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado), mapa: mapaCueros(i) })).map((i) => `
-      <li class="pn-pz${i.ver ? ' pn-pz--3d' : ''}">
+    const items = (p.items || []).map((i) => ({ ...i, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado), mapa: mapaCueros(i), dsc: descripcion(i, p) })).map((i) => `
+      <li class="pn-pz${i.ver ? ' pn-pz--3d' : ' pn-pz--foto'}">
         <div class="pn-pz__ver">
-          ${i.ver ? `<iframe src="${esc(i.ver)}" title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Abrir grande</a>`
+          ${i.ver ? `<iframe src="${esc(i.ver)}" title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Ver en 3D grande</a>`
             : i.foto ? `<a href="${esc(i.foto)}" target="_blank" rel="noopener"><img src="${esc(i.foto)}" alt="${esc(i.nombre)}"></a>` : ''}
         </div>
         <div class="pn-pz__info">
           <p class="pn-pz__tipo">${TIPO_IT[i.tipo] || 'A medida'}${i.link ? ` · <a href="${esc(i.link)}" target="_blank" rel="noopener">ver en la web</a>` : ''}</p>
           <h3 class="pn-pz__n">${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</h3>
-          ${(i.detalle || []).length ? `<ul class="pn-pz__det">${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
-          ${i.mapa ? i.mapa.html : ''}
+          ${i.dsc ? descHtml(i.dsc) : (i.detalle || []).length ? `<ul class="pn-pz__det">${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+          ${i.mapa && !(i.dsc && !/costado/.test(i.mapa.frase)) ? i.mapa.html : ''}
         </div>
       </li>`).join('');
     abrirHoja(`<div class="pn-ped">
       <div class="pn-ped__cab">
         <p class="pn-hoja__cod">${codigo(p.id)} · entró ${fecha(p.creado, true)}${p.origen !== 'web' ? ' · por ' + esc(p.origen) : ''}</p>
         <h2 id="hoja-t">${esc(p.nombre)}</h2>
-        <p class="pn-ped__datos"><span>${p.telefono ? esc(p.telefono) : 'Sin teléfono'}</span><span>Paga con ${esc(p.pago)}</span>${segui ? `<span><a class="pn-link" href="${esc(segui)}" target="_blank" rel="noopener">Su seguimiento</a> <button class="pn-link" type="button" data-copiar="${esc(segui)}">Copiar link</button></span>` : ''}</p>
+        <p class="pn-ped__datos"><span>${p.telefono ? esc(p.telefono) : 'Sin teléfono'}</span><span>Paga con ${esc(p.pago)}</span></p>
         <div class="pn-etapas${p.estado === 'cancelado' ? ' es-cancelado' : ''}" data-estados>${ETAPAS.map(([id, n], i) => `<button type="button" data-estado="${id}" class="${i < idx ? 'hecho' : ''}${i === idx ? ' actual' : ''}" aria-pressed="${i === idx}">${n}</button>`).join('')}</div>
         ${p.estado === 'cancelado' ? '<p class="pn-cancelado">Este pedido está cancelado. Tocá una etapa para reactivarlo.</p>' : ''}
         ${fl.length && p.estado !== 'cancelado' ? `<p class="pn-falta"><b>Falta ${esc(lista(fl))}.</b>${pideMedida(p) ? ' Cuando lo tengas, anotalo en «Medida confirmada».' : ''}</p>` : ''}
@@ -473,9 +530,15 @@
           <div class="pn-bloque__fila"><h3 class="pn-bloque__t">Lo que pidió</h3><button class="pn-link" type="button" data-taller>Hoja para el taller</button></div>
           <ul class="pn-pzs">${items}</ul>
           ${p.comentarios ? `<p class="pn-coment pn-coment--ped"><b>Comentario del cliente</b>${esc(p.comentarios)}</p>` : ''}
-          <details class="pn-ped__mat"><summary>Materiales que lleva</summary><div data-ped-mat><p class="pn-ayuda">Cargando…</p></div></details>
+          <details class="pn-ped__mat" open><summary>Materiales que lleva</summary><div data-ped-mat><p class="pn-ayuda">Cargando…</p></div></details>
         </section>
         <form class="pn-ped__gestion" data-form-pedido>
+          ${segui && p.estado !== 'cancelado' ? `<div class="pn-sg">
+            <p class="pn-sg__t">Lo que ve el cliente en su seguimiento</p>
+            <p class="pn-sg__etapa">${ETAPAS[idx] ? ETAPAS[idx][2] : esc(estadoNombre(p.estado))}</p>
+            <p class="pn-sg__d">${[p.entrega && idx < 3 ? 'Entrega el ' + esc(diaLargo(p.entrega)) : '', precioFijo(p) != null ? `Total ${money(precioFijo(p))} · pagó ${money(cobradoDe(p))}` : ''].filter(Boolean).join('<br>')}</p>
+            <div class="pn-sg__acc"><a class="pn-btn pn-btn--chico pn-btn--borde" href="${esc(segui)}" target="_blank" rel="noopener">Ver su página</a><button class="pn-btn pn-btn--chico pn-btn--borde" type="button" data-copiar="${esc(segui)}">Copiar el link</button></div>
+          </div>` : ''}
           <div class="pn-campos">
             <label>Precio <input type="number" name="precio_final" min="0" step="1" inputmode="numeric" value="${precioFijo(p) ?? ''}"></label>
             <label>Entrega <input type="date" name="entrega" value="${p.entrega || ''}"></label>
@@ -492,7 +555,6 @@
               <button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-pago-mas>Anotar pago</button>
             </div>
           </div>
-          <label class="pn-ped__notas">Notas (solo las ves vos) <textarea name="notas" rows="3" placeholder="Ej.: quiere el cuero un poco más oscuro">${esc(p.notas || '')}</textarea></label>
           <div class="pn-pie">
             <button class="pn-btn" type="submit">Guardar</button>
             <div class="pn-pie__links">
@@ -563,7 +625,7 @@
       <p class="pt__meta">${[p.entrega ? 'Entrega: <b>' + esc(diaLargo(p.entrega)) + '</b>' : 'Sin fecha de entrega', p.telefono ? 'Tel. ' + esc(p.telefono) : '', p.medida_ok ? 'Medida confirmada: <b>' + esc(p.medida_ok) + '</b>' : ''].filter(Boolean).join(' · ')}</p>
       ${(p.items || []).map((i) => `<div class="pt__item">
         ${seguro(i.foto) ? `<img src="${esc(seguro(i.foto))}" alt="">` : '<span class="pt__sinfoto"></span>'}
-        <div><h2>${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</h2>${(i.detalle || []).length ? `<ul>${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${mapaCueros(i) ? `<p class="pt__mapa"><b>Dónde va cada cuero.</b> ${esc(mapaCueros(i).frase)}</p>` : ''}</div>
+        <div><h2>${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</h2>${descripcion(i, p) ? `<dl class="pt__desc">${descripcion(i, p).map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : (i.detalle || []).length ? `<ul>${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${mapaCueros(i) ? `<p class="pt__mapa"><b>Dónde va cada cuero.</b> ${esc(mapaCueros(i).frase)}</p>` : ''}</div>
       </div>`).join('')}
       ${p.comentarios ? `<div class="pt__nota"><b>Comentario del cliente</b>${esc(p.comentarios)}</div>` : ''}
       ${p.notas ? `<div class="pt__nota"><b>Notas</b>${esc(p.notas)}</div>` : ''}
@@ -578,11 +640,12 @@
   function datosDe(f, p, pg) {
     const ult = pg[pg.length - 1], suma = pg.reduce((s, x) => s + (Number(x.monto) || 0), 0);
     const d = {
-      precio_final: num(f.precio_final.value), entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
+      precio_final: num(f.precio_final.value), entrega: f.entrega.value || null,
       cobrado: suma || null, cobrado_el: ult ? ult.fecha : null, cobro_medio: ult ? ult.medio : null,
     };
     if ('pagos' in p) d.pagos = pg;                     // sin el paso 12 todavía: solo el total
     if (f.medida_ok) d.medida_ok = f.medida_ok.value.trim() || null;
+    if (f.notas) d.notas = f.notas.value.trim() || null;
     return d;
   }
 
@@ -591,7 +654,7 @@
       const [r] = await api(`pedidos?id=eq.${p.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) });
       const caja = $('.pn-hoja__in', hoja), sc = caja.scrollTop;
       const extra = datos.estado === 'cancelado' ? await devolver(p) : '';
-      Object.assign(p, r); pintar(); quieto = true; abrir(p.id); caja.scrollTop = sc; aviso(txt + extra);
+      Object.assign(p, r); completar(p); pintar(); quieto = true; abrir(p.id); caja.scrollTop = sc; aviso(txt + extra);
     } catch (e) { aviso(errorDe(e), true); }
   }
 
@@ -627,7 +690,7 @@
           items, total_min: precio, total_max: precio, precio_final: precio, estado: 'en_produccion',
           entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
         }) });
-        pedidos.unshift(r); pintar(); abrir(r.id); aviso('Pedido cargado: ' + codigo(r.id) + '.');
+        pedidos.unshift(completar(r)); pintar(); abrir(r.id); aviso('Pedido cargado: ' + codigo(r.id) + '.');
       } catch (e) { aviso(errorDe(e), true); }
     });
   }
@@ -1246,7 +1309,7 @@
      ========================================================= */
   let vtPer = 90, vtVista = 'numeros', cliBusca = '', nombresVt = null;
   async function cargarVentas() {
-    await Promise.all([traerPedidos(), cargarNombres()]);
+    await traerPedidos();
   }
   async function cargarNombres() {
     if (nombresVt) return;
@@ -1625,6 +1688,21 @@
   }
 
   // en el pedido: lo que se usó (lo descontado solo, más lo que se agregue a mano)
+  // lo que va a llevar (antes de descontarlo): los cueros con los m² de cada pieza, la hebilla y el dije
+  function planMat(p) {
+    const { L } = lleva(p), filas = [];
+    (p.items || []).forEach((i) => {
+      if (!i.armado) return;
+      const n = i.cantidad || 1, c = consumo.find((x) => x.id === PIEZA_C[tipoPieza(i)]);
+      cuerosDe(i).forEach((cu, j) => { const m2 = c && Number(j === 0 ? c.m2 : c.m2_segundo || c.m2); filas.push([nombreDe('cuero:' + cu), m2 > 0 ? `${cant(m2 * n)} m²` : 'falta cargar cuánto lleva']); });
+      const h = hebillaDe(i); if (h) filas.push(['Hebilla ' + nombreHebilla(h).toLowerCase(), `${n} u.`]);
+      const st = i.armado.st || {}; if (typeof st.dije === 'string') filas.push(['Dije ' + lindo(st.dije).toLowerCase(), `${n} u.`]);
+    });
+    if (!filas.length) return `<p class="pn-ayuda">${p.items.some((i) => i.armado) ? 'No hay materiales para mostrar.' : 'Este pedido no viene del armador: anotá a mano lo que lleva.'}</p>`;
+    const sinM2 = filas.some((f) => /falta/.test(f[1]));
+    return `<ul class="pn-pagos pn-plan">${filas.map(([n, c]) => `<li><span class="pn-pagos__n">Lleva</span><span>${esc(n)}</span><b class="${/falta/.test(c) ? 'es-falta' : ''}">${esc(c)}</b><i></i></li>`).join('')}</ul>
+      <p class="pn-ayuda">${etapa(p.estado) >= 1 ? 'No se descontó todavía.' : 'Se descuenta del stock cuando pasa al taller.'}${sinM2 ? ' Los m² de cada pieza se cargan en Materiales.' : ''}${L.length ? '' : ''}</p>`;
+  }
   async function pintarMatPedido(p) {
     const caja = $('[data-ped-mat]', cuerpo); if (!caja) return;
     try { await cargarTaller(); } catch (e) { caja.innerHTML = ''; return; }
@@ -1632,7 +1710,7 @@
     const us = movs.filter((x) => x.pedido_id === p.id && x.tipo === 'uso');
     const opciones = [...cueros.map((c) => ['cuero:' + c.id, c.nombre + ' (m²)']), ...materiales.filter((m) => m.grupo !== 'cuero').map((m) => [m.id, m.nombre])];
     caja.innerHTML = `${us.length ? `<ul class="pn-pagos">${us.map((x) => `<li><span class="pn-pagos__n">Usado</span><span>${esc(nombreDe(x.item))}</span><b>${cant(-x.cantidad)} ${unidadDe(x.item)}</b><button type="button" class="pn-mat__x" data-mov-quitar="${x.id}" aria-label="Quitar">×</button></li>`).join('')}</ul>`
-      : `<p class="pn-ayuda">${etapa(p.estado) >= 1 ? 'No se descontó nada todavía.' : 'Se descuenta solo cuando pasa al taller.'}${p.items.some((i) => i.armado) ? '' : ' Este pedido no viene del armador: anotá a mano lo que lleva.'}</p>`}
+      : planMat(p)}
       <div class="pn-pago-nuevo pn-pago-nuevo--mat">
         <label>Material <select data-mov-item>${opciones.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></label>
         <label>Cantidad <input type="number" min="0" step="any" inputmode="decimal" data-mov-cant></label>

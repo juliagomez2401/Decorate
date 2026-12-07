@@ -874,3 +874,30 @@ body.sin-scroll .pn-aviso { left: 50%; bottom: calc(90px + env(safe-area-inset-b
 input[name="precio_final"]::-webkit-inner-spin-button, input[name="precio_final"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input[name="precio_final"] { -moz-appearance: textfield; }
 @media (max-width: 699px) { .pn-pz__info { order: -1; } }
+
+/* =========================================================
+   Paso 16: descripción clara del pedido, seguimiento, materiales a la vista
+   ========================================================= */
+.pn-desc { margin: 0; border-top: 1px solid var(--linea); }
+.pn-desc > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--linea); }
+.pn-desc dt { padding-top: 3px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); }
+.pn-desc dd { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 17px; line-height: 1.35; color: var(--tinta); }
+.pn-desc dd img { flex: 0 0 auto; width: 44px; height: 44px; object-fit: contain; }
+@media (max-width: 560px) { .pn-desc > div { grid-template-columns: 1fr; gap: 2px; } }
+.pn-nuevo__item > span em { font-style: normal; color: var(--tenue); }
+/* sin 3D (pedido cargado a mano o de la tienda): la foto chica, no estirada */
+.pn-pz--foto .pn-pz__ver { aspect-ratio: auto; max-width: 260px; background: none; }
+.pn-pz--foto .pn-pz__ver:empty { display: none; }
+@media (min-width: 700px) { .pn-pz--foto { grid-template-columns: 260px minmax(0, 1fr); } }
+/* lo que ve el cliente */
+.pn-sg { padding: 16px 16px 14px; background: var(--papel); border: 1px solid var(--linea); }
+.pn-sg__t { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--suave); }
+.pn-sg__etapa { margin: 0; font-family: var(--serif); font-size: 24px; line-height: 1.2; }
+.pn-sg__d { margin: 4px 0 0; font-size: 14px; color: var(--suave); }
+.pn-sg__d:empty { display: none; }
+.pn-sg__acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+/* materiales: lo que va a llevar */
+.pn-plan li { grid-template-columns: 56px 1fr auto; }
+.pn-plan b.es-falta { font-family: var(--sans); font-size: 13px; color: var(--tenue); }
+.pn-plan i { display: none; }
+@media print { .pt__desc { display: grid; grid-template-columns: 34mm 1fr; gap: 3pt 8pt; margin: 4pt 0 0; font-size: 12pt; } .pt__desc dt { font-weight: 600; } .pt__desc dd { margin: 0; } }
