@@ -41,7 +41,7 @@ window.DT = {
 
   /* ---------- Cintos (Armá el tuyo) ---------- */
   tipos: [
-    { id: 'funcional', name: 'Funcional', desc: 'El que ajusta el pantalón. El precio varía según cuánto cuero lleva.', min: 1000, max: 1200 },
+    { id: 'funcional', name: 'Funcional', desc: 'El que ajusta el pantalón.', min: 1000, max: 1200 },
     { id: 'decorativo', name: 'Decorativo', desc: 'Ancho, para llevar sobre la ropa y armar el look.', min: 1250, max: 1250 },
   ],
   // Cueros disponibles (fotos de la dueña, nov. 2026). familia: cómo se ve en el 3D.

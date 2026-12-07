@@ -630,7 +630,7 @@
         }
         lines.push('');
       });
-      lines.push(`*Total estimado: ${range(t.min, t.max)}*`);
+      lines.push(`*Total: ${range(t.min, t.max)}*`);
       if (Cart.items.some((i) => i.min !== i.max || i.confirmar)) lines.push('Hay precios a confirmar.');
       if (st.nota.trim()) lines.push('', `Comentarios: ${st.nota.trim()}`);
       return lines.join('\n');
@@ -663,7 +663,6 @@
       }).join('')}</ul>`;
       const t = Cart.total();
       $('[data-co-sub]', co).textContent = range(t.min, t.max);
-      $('[data-co-var]', co).hidden = !Cart.items.some((x) => x.min !== x.max);
     }
 
     formBox.innerHTML = `
@@ -678,8 +677,7 @@
         <p class="field__err" data-err="pago"></p>
       </fieldset>
       <div class="field"><label for="c-nota">Comentarios (opcional)</label><textarea id="c-nota" data-f="nota" rows="2" placeholder="Medidas, para cuándo lo necesitás…"></textarea></div>
-      <div class="co__total"><span>Total estimado</span><strong data-co-sub></strong></div>
-      <p class="co__var" data-co-var hidden>Las piezas a medida tienen precio en rango: el final te lo confirmamos por WhatsApp.</p>
+      <div class="co__total"><span>Total</span><strong data-co-sub></strong></div>
       <button type="button" class="btn btn--wide co__send" data-co-send>Enviar pedido</button>
       <p class="field__err co__senderr" data-co-err></p>
       <ol class="co__steps">

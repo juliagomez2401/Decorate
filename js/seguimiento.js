@@ -25,7 +25,7 @@
 
   function pintar(p) {
     const i = etapa(p.estado), cancelado = p.estado === 'cancelado';
-    const total = p.precio_final != null ? p.precio_final : null, pagado = p.cobrado || 0;
+    const total = p.precio_final != null ? p.precio_final : p.total_max != null ? p.total_max : null, pagado = p.cobrado || 0;
     document.title = `Pedido ${p.codigo} · Decora.te`;
     caja.innerHTML = `
       <p class="segui__cod">Pedido ${esc(p.codigo)}</p>

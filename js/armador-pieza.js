@@ -82,7 +82,6 @@
         find(D.hebillas, st.hebilla) && 'Hebilla ' + find(D.hebillas, st.hebilla).name.toLowerCase(),
         st.union && st.union !== 'ninguna' && 'Unión ' + find(D.uniones, st.union).name.toLowerCase(),
         st.deco && st.deco !== 'no' && nombre(D.deco, st.deco) + (st.deco === 'flecos' ? ' de 40 cm' + (st.lado ? ' a la ' + st.lado : '') + (st.tramo ? ', a lo largo de ' + nombre(TRAMO, st.tramo).toLowerCase() : '') : ''), metalTxt(st), st.medida && (st.medida === 'nose' ? 'Medida a confirmar por WhatsApp' : `Medida ${st.medida} cm (de la hebilla al agujero)`), st.talle && (st.talle === 'nose' ? 'Talle a confirmar por WhatsApp' : 'Talle ' + st.talle)].filter(Boolean),
-      nota: (st) => (st.tipo === 'funcional' ? 'En el cinto funcional, el precio final depende del cuero.' : ''),
     },
     tarjetero: {
       nombre: 'Tarjetero', titulo: 'Armá tu tarjetero', bajada: 'Arriba, el compartimiento grande para billetes; adelante, dos escalonados para tarjetas. Elegís el cuero y el detalle. Siempre cosido a mano.',
@@ -272,7 +271,7 @@
   const selLine = () => `<p class="step__sel" data-sel>${elegido() ? 'Elegiste: <b>' + esc(elegido()) + '</b>' : 'Tocá una muestra para verla en la pieza.'}</p>`;
 
   const detailList = () => P.describir(state).concat(state.nota.trim() ? [`Nota: ${state.nota.trim()}`] : []);
-  const waText = () => [`*Pedido a medida: ${P.nombre.toLowerCase()}*`, '', ...detailList().map((x) => '- ' + x), '', `*Total estimado: ${priceText()}*`].join('\n');
+  const waText = () => [`*Pedido a medida: ${P.nombre.toLowerCase()}*`, '', ...detailList().map((x) => '- ' + x), '', `*Total: ${priceText()}*`].join('\n');
 
   function renderBody() {
     const p = pasos()[state.step];
@@ -305,7 +304,7 @@
       }).join('');
       const nota = [P.notaPrecio, P.nota && P.nota(state)].filter(Boolean);
       h = `<h2 class="step__title">Tu ${P.nombre.toLowerCase()}</h2><p class="step__hint">Sumalo al carrito con el resto de tu pedido, o mandalo solo por WhatsApp.</p>
-        <ul class="summary">${filas}<li><span>Total estimado</span><span><strong>${priceText()}</strong></span></li></ul>
+        <ul class="summary">${filas}<li><span>Total</span><span><strong>${priceText()}</strong></span></li></ul>
         ${nota.map((n) => (n.startsWith('[') ? `<p class="step__note"><span class="placeholder">${esc(n)}</span></p>` : `<p class="step__hint">${esc(n)}</p>`)).join('')}
         <div class="fields">
           ${(P.campos || []).map((c) => `<div class="field"><label for="b-${c.key}">${c.label}</label><input id="b-${c.key}" data-field="${c.key}" ${c.num ? 'inputmode="numeric"' : ''} value="${esc(state[c.key])}"></div>`).join('')}

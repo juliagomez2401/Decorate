@@ -10,7 +10,8 @@
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => Array.from(c.querySelectorAll(s));
   const money = (n) => '$' + Math.round(n).toLocaleString('es-UY');
-  const range = (min, max) => (min === max ? money(min) : `${money(min)} a ${money(max)}`);
+  // un solo precio: si algo puede variar, se muestra el más alto (no se le muestran rangos al cliente)
+  const range = (min, max) => money(Math.max(min, max));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------------- movimiento ---------------- */
