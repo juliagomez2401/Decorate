@@ -901,3 +901,39 @@ input[name="precio_final"] { -moz-appearance: textfield; }
 .pn-plan b.es-falta { font-family: var(--sans); font-size: 13px; color: var(--tenue); }
 .pn-plan i { display: none; }
 @media print { .pt__desc { display: grid; grid-template-columns: 34mm 1fr; gap: 3pt 8pt; margin: 4pt 0 0; font-size: 12pt; } .pt__desc dt { font-weight: 600; } .pt__desc dd { margin: 0; } }
+
+/* Paso 17: la hoja del pedido más chica y cómoda de leer */
+.pn-hoja--ancha h2 { font-size: clamp(26px, 2.4vw, 32px); }
+.pn-ped__datos { font-size: 13.5px; }
+.pn-ped__cab .pn-etapas { margin-top: 16px; }
+.pn-ped__cab .pn-falta { margin-top: 14px; padding: 8px 12px; font-size: 13.5px; }
+.pn-ped__cuerpo { margin-top: 16px; padding-top: 16px; }
+@media (min-width: 1100px) { .pn-hoja--ancha .pn-hoja__in { padding: 28px 40px 0; } .pn-ped__cuerpo { grid-template-columns: minmax(0, 1fr) 320px; gap: 36px; } }
+.pn-pzs { gap: 22px; }
+@media (min-width: 700px) { .pn-pz { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; } }
+.pn-pz__n { margin-bottom: 8px; font-size: 22px; }
+.pn-pz__det li { padding: 7px 0; font-size: 14.5px; }
+.pn-desc > div { grid-template-columns: 104px minmax(0, 1fr); gap: 10px; padding: 7px 0; }
+.pn-desc dt { padding-top: 2px; font-size: 10px; }
+.pn-desc dd { gap: 10px; font-size: 14.5px; }
+.pn-desc dd img { width: 30px; height: 30px; }
+.pn-mapa { padding: 12px 12px 10px; }
+.pn-mapa__z i { height: 30px; }
+.pn-mapa__z.es-frente i { height: 38px; }
+.pn-mapa__f { font-size: 13px; }
+.pn-coment { font-size: 13.5px; }
+.pn-ped__mat summary { padding: 12px 0; }
+.pn-plan { list-style: none; margin: 0; padding: 0; }
+.pn-plan li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--linea); font-size: 14px; color: var(--tinta); }
+.pn-plan li:first-child { border-top: 1px solid var(--linea); }
+.pn-plan b { font-weight: 500; white-space: nowrap; }
+.pn-plan b.es-falta { font-weight: 400; color: var(--tenue); }
+.pn-ped__gestion { gap: 18px; }
+@media (min-width: 700px) {
+  .pn-ped__gestion input, .pn-ped__gestion select, .pn-ped__mat input, .pn-ped__mat select { min-height: 40px; padding: 7px 10px; font-size: 14.5px; }
+  .pn-ped__gestion .pn-campos input[name="precio_final"] { font-size: 19px; }
+  .pn-ped__gestion .pn-pago-nuevo .pn-btn, .pn-ped__mat .pn-btn { min-height: 40px; }
+  .pn-ped__gestion label, .pn-ped__mat label { font-size: 12.5px; }
+  .pn-ped__gestion .pn-campos { gap: 12px 10px; }
+}
+@media (min-width: 700px) { .pn-ped__gestion select, .pn-ped__mat select { padding-right: 30px; } }

@@ -15,41 +15,61 @@
   const dia = (s) => new Date(s + 'T12:00:00').toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long' });
 
   const ETAPAS = [
-    { t: 'Recibido', d: 'Te escribimos por WhatsApp para confirmar el precio y la fecha.' },
+    { t: 'Recibido', d: 'Te escribimos por WhatsApp para confirmar los detalles y la seña.' },
     { t: 'En el taller', d: 'Lo estamos haciendo a mano.' },
-    { t: 'Listo para retirar', d: 'Coordinamos por WhatsApp para que lo retires.' },
-    { t: 'Entregado', d: 'Gracias por elegirnos.' },
+    { t: 'Listo', d: 'Ya está terminado. Coordinamos por WhatsApp la entrega.' },
+    { t: 'Entregado', d: 'Ya es tuyo. Gracias por elegirnos.' },
   ];
   const ARRIBA = ['Recibimos tu pedido', 'Tu pedido está en el taller', 'Tu pedido está listo', 'Tu pedido ya es tuyo'];
   const etapa = (e) => ({ nuevo: 0, confirmado: 1, en_produccion: 1, listo: 2, entregado: 3 }[e] ?? -1);
+  const PIEZAS_3D = ['cinto', 'tarjetero', 'porta-lentes', 'portafuego', 'llavero', 'pulsera', 'collar'];
+  const LOCAL_ = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const ver3d = (a) => (a && PIEZAS_3D.includes(a.p) && a.st && typeof a.st === 'object'
+    ? `${LOCAL_ ? 'arma.html' : '/arma'}?p=${encodeURIComponent(a.p)}&ver=${encodeURIComponent(JSON.stringify(a.st))}` : '');
+  const diaCorto = (s) => new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-UY', { day: 'numeric', month: 'long' });
+  const faltanDias = (s) => { const h = new Date(); h.setHours(12, 0, 0, 0); return Math.round((new Date(s + 'T12:00:00') - h) / 864e5); };
 
   function pintar(p) {
     const i = etapa(p.estado), cancelado = p.estado === 'cancelado';
     const total = p.precio_final != null ? p.precio_final : p.total_max != null ? p.total_max : null, pagado = p.cobrado || 0;
+    const falta = total != null ? Math.max(0, total - pagado) : null;
+    const fd = p.entrega && i < 3 ? faltanDias(p.entrega) : null;
+    const cuando = fd == null ? '' : fd < 0 ? 'Ya tendría que estar: escribinos' : fd === 0 ? 'Es hoy' : fd === 1 ? 'Es mañana' : `Faltan ${fd} días`;
     document.title = `Pedido ${p.codigo} · Decora.te`;
+    const items = (p.items || []).map((it) => {
+      const v = ver3d(it.armado), f = seguro(it.foto);
+      return `<li class="segui__pieza${v ? ' con-3d' : ''}">
+        <div class="segui__ver">${v ? `<iframe src="${esc(v)}" title="${esc(it.nombre)} en 3D" loading="lazy"></iframe><span class="segui__giro">Arrastrala para girarla</span>`
+          : f ? `<img src="${esc(f)}" alt="" loading="lazy">` : ''}</div>
+        <div class="segui__info">
+          <h3>${it.cantidad > 1 ? it.cantidad + ' × ' : ''}${esc(it.nombre)}</h3>
+          ${(it.detalle || []).length ? `<ul class="segui__det">${it.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+          ${v ? `<a class="segui__grande" href="${esc(v)}" target="_blank" rel="noopener">Verla en grande</a>` : ''}
+        </div></li>`;
+    }).join('');
     caja.innerHTML = `
-      <p class="segui__cod">Pedido ${esc(p.codigo)}</p>
+      <p class="segui__cod">Pedido ${esc(p.codigo)}${p.creado ? ` · hecho el ${diaCorto(p.creado)}` : ''}</p>
       <h1 class="segui__t">${cancelado ? 'Este pedido se canceló' : ARRIBA[i]}${p.nombre ? `, <em>${esc(p.nombre)}</em>` : ''}</h1>
-      <p class="segui__sub">${cancelado ? 'Si fue un error, escribinos y lo vemos.' : ETAPAS[i].d}${!cancelado && p.entrega && i < 3 ? ` Fecha de entrega: <b>${dia(p.entrega)}</b>.` : ''}</p>
+      ${cancelado ? '<p class="segui__sub">Si fue un error, escribinos y lo vemos.</p>' : `
+      <div class="segui__claves">
+        ${p.entrega && i < 3 ? `<div><span>Entrega</span><b>${dia(p.entrega)}</b><small>${cuando}</small></div>` : i === 3 ? `<div><span>Entregado</span><b>Ya lo tenés</b><small>Gracias por elegirnos</small></div>` : `<div><span>Entrega</span><b>A confirmar</b><small>Te avisamos por WhatsApp</small></div>`}
+        ${total != null ? `<div><span>Total</span><b>${money(total)}</b><small>${!falta ? 'Está todo pago' : pagado ? `Pagaste ${money(pagado)}` : 'Todavía sin pagar'}</small>${falta && pagado ? `<i class="segui__barra"><i style="width:${Math.min(100, Math.round(pagado / total * 100))}%"></i></i>` : ''}</div>` : ''}
+        ${falta ? `<div><span>Falta pagar</span><b>${money(falta)}</b><small>${pagado ? 'El resto, al entregar' : i === 0 ? 'Con la seña arrancamos' : 'Al entregar'}</small></div>` : ''}
+      </div>
 
-      ${cancelado ? '' : `<ol class="segui__pasos" style="--k:${i}">${ETAPAS.map((e, n) => `
-        <li class="${n < i ? 'hecho' : n === i ? 'actual' : ''}"${n === i ? ' aria-current="step"' : ''}><b>${e.t}</b></li>`).join('')}</ol>`}
+      <ol class="segui__pasos" style="--k:${i}">${ETAPAS.map((e, n) => `
+        <li class="${n < i ? 'hecho' : n === i ? 'actual' : ''}"${n === i ? ' aria-current="step"' : ''}>
+          <b>${e.t}</b><span>${n === 0 && p.creado ? `El ${diaCorto(p.creado)}. ` : ''}${n <= i ? e.d : n === 3 && p.entrega ? 'El ' + dia(p.entrega) + '.' : ''}</span></li>`).join('')}</ol>`}
 
-      <div class="segui__grid">
-        <div class="segui__bloque">
-          <h2>Lo que pediste</h2>
-          <ul class="segui__items">${(p.items || []).map((it) => { const f = seguro(it.foto); return `
-            <li>${f ? `<img src="${esc(f)}" alt="" loading="lazy">` : '<span></span>'}
-              <div><b>${it.cantidad > 1 ? it.cantidad + ' × ' : ''}${esc(it.nombre)}</b>${(it.detalle || []).length ? `<small>${it.detalle.map(esc).join(' · ')}</small>` : ''}</div></li>`; }).join('')}</ul>
-        </div>
-        <div class="segui__bloque">
-          <h2>Pago</h2>
-          ${total != null ? `<dl class="segui__pago"><dt>Total</dt><dd>${money(total)}</dd><dt>Pagado</dt><dd>${money(pagado)}</dd>${total > pagado ? `<dt>Falta</dt><dd class="falta">${money(total - pagado)}</dd>` : ''}</dl>
-            ${total <= pagado ? '<p class="segui__ok">Está todo pago.</p>' : ''}`
-          : `<p class="segui__nota">Estimado en la web: ${p.total_min === p.total_max ? money(p.total_min) : money(p.total_min) + ' a ' + money(p.total_max)}. Te confirmamos el precio por WhatsApp.</p>`}
-          <a class="btn segui__wa" href="${wa(`Hola, les escribo por mi pedido ${p.codigo}.`)}" target="_blank" rel="noopener">Escribinos por WhatsApp</a>
-          <p class="segui__nota">Esta página se actualiza sola: volvé cuando quieras.</p>
-        </div>
+      <div class="segui__bloque">
+        <h2>Lo que pediste</h2>
+        <ul class="segui__piezas">${items}</ul>
+      </div>
+
+      <div class="segui__ayuda">
+        <p>${i === 0 ? '¿Querés cambiar algo? Avisanos antes de que entre al taller.' : '¿Alguna duda con tu pedido?'}</p>
+        <a class="btn" href="${wa(`Hola, les escribo por mi pedido ${p.codigo}.`)}" target="_blank" rel="noopener">Escribinos por WhatsApp</a>
+        <p class="segui__nota">Esta página se actualiza sola: guardala y volvé cuando quieras.</p>
       </div>`;
     requestAnimationFrame(() => caja.classList.add('is-on'));
   }
@@ -64,15 +84,15 @@
   // datos de ejemplo para ver el diseño en la compu (seguimiento.html?c=demo-36)
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const DEMO = {
-    41: { estado: 'nuevo', nombre: 'Lucía', entrega: null, precio_final: null, cobrado: 0, total_min: 1450, total_max: 1650, items: [{ nombre: 'Faja a medida', cantidad: 1, detalle: ['Faja asimétrica', 'Leopardo con leopardo claro', 'Hebilla flor', 'Talle 85'], foto: 'https://decorate.com.uy/img/stock/44-sm.jpg' }] },
-    36: { estado: 'en_produccion', nombre: 'Valentina', precio_final: 1200, cobrado: 600, total_min: 1200, total_max: 1200, items: [{ nombre: 'Cinto funcional a medida', cantidad: 1, detalle: ['Chocolate', 'Hebilla ovalada', 'Medida 92 cm'], foto: 'https://decorate.com.uy/img/stock/338-sm.jpg' }] },
+    41: { estado: 'nuevo', nombre: 'Lucía', precio_final: null, cobrado: 0, total_min: 1450, total_max: 1650, items: [{ nombre: 'Faja a medida', cantidad: 1, detalle: ['Faja cruzada', 'Cebra adelante y atrás, negro a los costados', 'Unión acordonada', 'Hebilla flor bronce', 'Talle 85'], foto: 'https://decorate.com.uy/img/stock/44-sm.jpg', armado: { p: 'cinto', st: { tipo: 'decorativo', forma: 'cruzada', cuero: 'cebra', combo: 'alternado', union: 'acordonada', cuero2: 'negro', cierre: 'hebilla', hebilla: 'flor-bronce', deco: 'no', talle: '85' } } }] },
+    36: { estado: 'en_produccion', nombre: 'Valentina', precio_final: 1200, cobrado: 600, total_min: 1200, total_max: 1200, items: [{ nombre: 'Cinto funcional a medida', cantidad: 1, detalle: ['Cinto funcional', 'Croco chocolate', 'Hebilla ovalada labrada', 'Medida 92 cm'], foto: 'https://decorate.com.uy/img/stock/338-sm.jpg', armado: { p: 'cinto', st: { tipo: 'funcional', cuero: 'croco-chocolate', combo: 'solo', hebilla: 'oval-labrada', deco: 'no', medida: '92' } } }] },
     33: { estado: 'listo', nombre: 'Camila', precio_final: 550, cobrado: 550, total_min: 550, total_max: 550, items: [{ nombre: 'Estuche de lentes a medida', cantidad: 1, detalle: ['Con tapa', 'Croco verde'], foto: 'https://decorate.com.uy/img/stock/50-sm.jpg' }] },
   };
 
   async function cargar() {
     if (LOCAL && /^demo-\d+$/.test(c)) {
       const n = +c.slice(5), d = DEMO[n] || DEMO[36];
-      return pintar({ codigo: 'DT-' + String(n).padStart(4, '0'), entrega: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), ...d });
+      return pintar({ codigo: 'DT-' + String(n).padStart(4, '0'), creado: new Date(Date.now() - 864e5).toISOString(), entrega: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), ...d });
     }
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(c)) return noEsta();
     try {
