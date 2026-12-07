@@ -75,7 +75,7 @@
   }
 
   /* ---------------- vistas ---------------- */
-  const SECCIONES = ['pedidos', 'finanzas', 'ventas', 'materiales', 'tienda', 'precios'];
+  const SECCIONES = ['pedidos', 'historial', 'finanzas', 'ventas', 'materiales', 'tienda', 'precios'];
   function mostrar(v) {
     $$('[data-vista]').forEach((el) => { el.hidden = el.dataset.vista !== v; });
     document.body.dataset.seccion = v;
@@ -163,10 +163,10 @@
   /* =========================================================
      PEDIDOS
      ========================================================= */
-  let pedidos = [], filtro = 'entregados', busca = '', animar = true;
+  let pedidos = [], filtro = 'todos', busca = '', buscaH = '', animar = true;
 
   async function traerPedidos() { pedidos = await api('pedidos?select=*&order=creado.desc&limit=2000'); return pedidos; }
-  async function cargar() { await traerPedidos(); pintar(); }
+  async function cargar() { await Promise.all([traerPedidos(), cargarNombres()]); pintar(); }
 
   // pagos de un pedido (seña, resto…). Los de antes del paso 12 tienen un solo monto "cobrado"
   const pagosDe = (p) => (Array.isArray(p.pagos) && p.pagos.length ? p.pagos
@@ -206,7 +206,6 @@
 
   // el tablero: tres columnas, por lo que hay que hacer ("confirmado", de antes, cuenta como en el taller)
   const COLS = [
-    { id: 'confirmar', estados: ['nuevo'], t: 'Por confirmar', d: 'Escribile y acordá precio y fecha.', a: 'nuevo', mover: 'Pasar al taller' },
     { id: 'taller', estados: ['confirmado', 'en_produccion'], t: 'En el taller', d: 'Confirmados, haciéndose.', a: 'en_produccion', mover: 'Ya está listo' },
     { id: 'entregar', estados: ['listo'], t: 'Para entregar', d: 'Listos, falta que los retiren.', a: 'listo', mover: 'Marcar entregado' },
   ];
@@ -243,6 +242,48 @@
     </div>`;
   }
 
+  // pedido que entró: grande, con todo lo que pidió a la vista
+  function tarjetaNueva(p, i) {
+    const foto = fotoPedido(p), fl = faltan(p), msg = p.telefono ? mensajes(p).find((m) => m.ahora) : null;
+    const items = (p.items || []).map((it) => { const m = mapaCueros(it);
+      return `<span class="pn-nuevo__item"><b>${it.cantidad > 1 ? it.cantidad + ' × ' : ''}${esc(it.nombre)}</b>${(it.detalle || []).map((d) => `<span>${esc(d)}</span>`).join('')}${m && !(it.detalle || []).some((d) => / adelante/.test(d)) ? `<span class="pn-nuevo__mapa">${esc(m.frase)}</span>` : ''}</span>`; }).join('');
+    const chips = [fl.length ? `<span class="pn-chip pn-chip--falta">Falta ${esc(lista(fl))}</span>` : '', chipEntrega(p), p.origen !== 'web' ? `<span class="pn-chip">Por ${esc(p.origen)}</span>` : ''].filter(Boolean).join('');
+    return `<article class="pn-nuevo" style="--i:${i}">
+      <button class="pn-nuevo__abrir" type="button" data-abrir="${p.id}">
+        <span class="pn-nuevo__img">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy">` : ''}</span>
+        <span class="pn-nuevo__txt">
+          <span class="pn-nuevo__cod">${codigo(p.id)} · entró ${cuando(p.creado)}</span>
+          <b class="pn-nuevo__nombre">${esc(p.nombre)}</b>
+          ${items}
+          ${p.comentarios ? `<span class="pn-nuevo__coment">«${esc(p.comentarios)}»</span>` : ''}
+        </span>
+      </button>
+      <div class="pn-nuevo__datos"><span class="pn-card__chips">${chips}</span><span class="pn-nuevo__total">${total(p)}</span></div>
+      <div class="pn-nuevo__acc">
+        ${msg ? `<a class="pn-btn pn-btn--chico" href="https://wa.me/${waNum(p.telefono)}?text=${encodeURIComponent(msg.txt)}" target="_blank" rel="noopener" title="${esc(msg.t)}">Escribirle</a>` : ''}
+        <button class="pn-btn pn-btn--chico pn-btn--borde" type="button" data-abrir="${p.id}">Ver el pedido</button>
+        <button class="pn-link" type="button" data-mover="${p.id}">Pasar al taller</button>
+      </div>
+    </article>`;
+  }
+
+  // cinto de dos cueros: qué cuero va en cada parte (el cinto estirado, visto de frente)
+  const nombreCu = (id) => { const c = cueros.find((x) => x.id === id); return c ? c.nombre : nombreCuero(id); };
+  function mapaCueros(it) {
+    const st = (it.armado && it.armado.st) || {};
+    if (!it.armado || it.armado.p !== 'cinto' || !st.cuero || !st.cuero2 || !['costados', 'alternado'].includes(st.combo)) return null;
+    const A = nombreCu(st.cuero), B = nombreCu(st.cuero2), heb = st.cierre === 'broches' ? '' : ', donde va la hebilla';
+    const alt = st.combo === 'alternado';
+    const zonas = alt ? [['Atrás', st.cuero, 1], ['Costado', st.cuero2, 1.3], ['Adelante', st.cuero, 1.6, 1], ['Costado', st.cuero2, 1.3], ['Atrás', st.cuero, 1]]
+      : [['Costado y atrás', st.cuero2, 2], ['Adelante', st.cuero, 1.6, 1], ['Costado y atrás', st.cuero2, 2]];
+    const frase = alt ? `${A}: adelante${heb}, y atrás. ${B}: los dos costados.` : `${A}: adelante${heb}. ${B}: los costados y atrás.`;
+    return { frase, html: `<div class="pn-mapa">
+      <p class="pn-mapa__t">Dónde va cada cuero</p>
+      <div class="pn-mapa__tira">${zonas.map(([n, c, w, fr]) => `<span class="pn-mapa__z${fr ? ' es-frente' : ''}" style="flex:${w}"><i style="background-image:url(img/cuero-${esc(c)}-sm.jpg)"></i><small>${n}</small><b>${esc(nombreCu(c))}</b></span>`).join('')}</div>
+      <p class="pn-mapa__f">${esc(frase)}</p>
+    </div>` };
+  }
+
   function filaHist(p) {
     const foto = fotoPedido(p);
     return `<button class="pn-fila-h" type="button" data-abrir="${p.id}">
@@ -251,25 +292,19 @@
       <span class="pn-fila-h__txt"><b>${esc(p.nombre)}</b><span>${codigo(p.id)} · ${esc(quePidio(p))}</span></span>
       <span class="pn-fila-h__que">${esc(quePidio(p))}</span>
       <span class="pn-fila-h__fecha">${fecha(p.estado === 'entregado' && p.entrega ? p.entrega : p.creado)}</span>
-      <span class="pn-fila-h__der">${total(p)}<small class="${p.estado === 'cancelado' ? 'es-cancelado' : ''}">${estadoNombre(p.estado)}</small></span>
+      <span class="pn-fila-h__der">${total(p)}<small class="${p.estado === 'cancelado' ? 'es-cancelado' : ''}">${etapa(p.estado) >= 0 ? ETAPAS[etapa(p.estado)][1] : estadoNombre(p.estado)}</small></span>
     </button>`;
   }
 
   function pintar() {
     const act = pedidos.filter(activo);
-    const nuevos = pedidos.filter((p) => p.estado === 'nuevo').length;
-    const porCobrar = act.filter(debe).reduce((s, p) => s + p.precio_final - cobradoDe(p), 0);
-    const semana = act.filter(enSemana).length;
-    const mes = hoy().slice(0, 7), nombreMes = new Date().toLocaleDateString('es-UY', { month: 'long' });
-    const cobradoMes = entradas().filter((x) => String(x.fecha || '').startsWith(mes)).reduce((s, x) => s + x.monto, 0);
-    $('[data-nav-nuevos]').textContent = nuevos || '';
-    $('[data-cifras]').innerHTML = cifra(nuevos, 'Por confirmar', nuevos ? 'Esperan tu mensaje' : 'Nada pendiente', nuevos ? 'oscura' : '')
-      + cifra(semana, 'Para entregar', 'En los próximos 7 días')
-      + cifra(porCobrar, 'Por cobrar', 'De los pedidos en curso', porCobrar ? 'alerta' : '', true)
-      + cifra(cobradoMes, 'Cobrado', 'En ' + nombreMes.toLowerCase(), '', true);
-
+    const nuevos = pedidos.filter((p) => p.estado === 'nuevo');
+    $('[data-nav-nuevos]').textContent = nuevos.length || '';
     const q = busca.toLowerCase().replace(/\s+/g, '');
     const coincide = (p) => !q || `${codigo(p.id)}${p.nombre}${p.telefono}`.toLowerCase().replace(/\s+/g, '').includes(q);
+    const nv = nuevos.filter(coincide).sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+    $('[data-nuevos]').innerHTML = `<div class="pn-nuevos__top"><h2>Entraron</h2>${nuevos.length ? `<span class="pn-nuevos__n">${nuevos.length}</span>` : ''}<p>${nuevos.length ? 'Escribile, acordá precio y fecha, y pasalo al taller.' : ''}</p></div>
+      ${nv.length ? `<div class="pn-nuevos__lista">${nv.map(tarjetaNueva).join('')}</div>` : `<p class="pn-nuevos__vacio">${q && nuevos.length ? 'Ninguno nuevo con esa búsqueda.' : 'No entró nada nuevo. Cuando llegue un pedido, aparece acá.'}</p>`}`;
     $('[data-tablero]').innerHTML = COLS.map((c) => {
       const ps = act.filter((p) => c.estados.includes(p.estado) && coincide(p)).sort(porEntrega);
       return `<section class="pn-col pn-col--${c.id}" data-col="${c.a}">
@@ -279,13 +314,19 @@
       </section>`;
     }).join('');
 
-    const ent = pedidos.filter((p) => p.estado === 'entregado'), can = pedidos.filter((p) => p.estado === 'cancelado');
-    $('[data-tabs]').innerHTML = [['entregados', 'Entregados', ent.length], ['cancelados', 'Cancelados', can.length], ['todos', 'Todos', pedidos.length]]
-      .map(([id, n, c]) => `<button type="button" role="tab" aria-selected="${filtro === id}" data-tab="${id}">${n}<small>${c}</small></button>`).join('');
-    const base = (filtro === 'entregados' ? ent : filtro === 'cancelados' ? can : pedidos).filter(coincide);
-    $('[data-historial]').innerHTML = base.length ? base.slice(0, 60).map(filaHist).join('') : `<p class="pn-vacio">${q ? 'No encontramos ese pedido.' : pedidos.length ? 'Nada acá todavía.' : 'Todavía no entró ningún pedido.'}</p>`;
+    pintarHist();
     pintarAgenda(act.filter(coincide), q);
-    if (animar) { contar($('[data-cifras]')); animar = false; }
+  }
+
+  /* ---- historial: todos los pedidos ---- */
+  function pintarHist() {
+    const q = buscaH.toLowerCase().replace(/\s+/g, '');
+    const coincide = (p) => !q || `${codigo(p.id)}${p.nombre}${p.telefono}${quePidio(p)}`.toLowerCase().replace(/\s+/g, '').includes(q);
+    const grupos = { todos: pedidos, curso: pedidos.filter(activo), entregados: pedidos.filter((p) => p.estado === 'entregado'), cancelados: pedidos.filter((p) => p.estado === 'cancelado') };
+    $('[data-tabs]').innerHTML = [['todos', 'Todos'], ['curso', 'En curso'], ['entregados', 'Entregados'], ['cancelados', 'Cancelados']]
+      .map(([id, n]) => `<button type="button" role="tab" aria-selected="${filtro === id}" data-tab="${id}">${n}<small>${grupos[id].length}</small></button>`).join('');
+    const base = (grupos[filtro] || pedidos).filter(coincide);
+    $('[data-historial]').innerHTML = base.length ? base.slice(0, 300).map(filaHist).join('') : `<p class="pn-vacio">${q ? 'No encontramos ese pedido.' : pedidos.length ? 'Nada acá todavía.' : 'Todavía no entró ningún pedido.'}</p>`;
   }
 
   /* ---- por día de entrega: los próximos 14 días, desde hoy ---- */
@@ -321,7 +362,10 @@
     pintar();
   });
 
-  $('[data-tabs]').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { filtro = b.dataset.tab; pintar(); } });
+  $('[data-tabs]').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { filtro = b.dataset.tab; pintarHist(); } });
+  $('[data-buscar-h]').addEventListener('input', (e) => { buscaH = e.target.value; pintarHist(); });
+  $('[data-vista="historial"]').addEventListener('click', (e) => { const b = e.target.closest('[data-abrir]'); if (b) abrir(+b.dataset.abrir); });
+  $('[data-ir-hist]').addEventListener('click', () => ir('historial'));
   $('[data-buscar]').addEventListener('input', (e) => { busca = e.target.value; pintar(); });
   $('[data-vista="pedidos"]').addEventListener('click', (e) => {
     const m = e.target.closest('[data-mover]');
@@ -361,7 +405,7 @@
   /* ---------------- hoja (detalle) ---------------- */
   const hoja = $('[data-hoja]'), cuerpo = $('[data-hoja-cuerpo]');
   let cierreT, quieto = false;   // quieto: se vuelve a pintar la misma hoja sin animar (al guardar)
-  function abrirHoja(html) { clearTimeout(cierreT); cuerpo.classList.toggle('quieto', quieto); quieto = false; hoja.classList.remove('is-saliendo'); cuerpo.innerHTML = html; hoja.hidden = false; document.body.classList.add('sin-scroll'); if (!cuerpo.classList.contains('quieto')) hoja.querySelector('.pn-hoja__in').scrollTop = 0; }
+  function abrirHoja(html, ancha) { clearTimeout(cierreT); hoja.classList.toggle('pn-hoja--ancha', !!ancha); cuerpo.classList.toggle('quieto', quieto); quieto = false; hoja.classList.remove('is-saliendo'); cuerpo.innerHTML = html; hoja.hidden = false; document.body.classList.add('sin-scroll'); if (!cuerpo.classList.contains('quieto')) hoja.querySelector('.pn-hoja__in').scrollTop = 0; }
   function cerrarHoja() {
     if (hoja.hidden) return;
     hoja.classList.add('is-saliendo'); document.body.classList.remove('sin-scroll');
@@ -389,7 +433,7 @@
     const funcional = (p.items || []).some((i) => (i.armado && i.armado.st && i.armado.st.medida === 'nose') || /medida a confirmar/i.test((i.detalle || []).join(' ')));
     const L = [
       { id: 'confirmar', t: 'Confirmar precio y fecha', ahora: p.estado === 'nuevo',
-        txt: `Hola ${n}! Soy Julia, de Decora.te. Recibí tu pedido ${cod}: ${quePidio(p)}.${precio ? ` El precio es ${money(precio)}` : ''}${p.entrega ? `${precio ? ' y' : ''} te lo puedo tener para el ${diaLargo(p.entrega)}` : ''}${precio || p.entrega ? '. ¿Te sirve así?' : ' Te escribo para coordinar el precio y la fecha.'}` },
+        txt: `Hola ${n}! Soy Julia, de Decora.te. Recibí tu pedido ${cod}: ${quePidio(p)}.${precio ? ` El precio es ${money(precio)}` : ''}${p.entrega ? `${precio ? ' y te' : ' Te'} lo puedo tener para el ${diaLargo(p.entrega)}` : ''}${precio || p.entrega ? '. ¿Te sirve así?' : ' Te escribo para coordinar el precio y la fecha.'}` },
     ];
     if (pideMedida(p)) L.push({ id: 'medida', t: funcional ? 'Pedir la medida' : 'Pedir el talle', ahora: true,
       txt: funcional
@@ -405,13 +449,14 @@
 
   function abrir(id) {
     const p = pedidos.find((x) => x.id === id); if (!p) return;
-    const items = (p.items || []).map((i) => ({ ...i, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado) })).map((i) => `
+    const items = (p.items || []).map((i) => ({ ...i, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado), mapa: mapaCueros(i) })).map((i) => `
       <li class="pn-item${i.ver ? ' pn-item--3d' : ''}">
         ${i.ver ? `<div class="pn-item__3d"><iframe src="${esc(i.ver)}" title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Abrir grande</a></div>`
           : i.foto ? `<a class="pn-item__img" href="${esc(i.foto)}" target="_blank" rel="noopener"><img src="${esc(i.foto)}" alt="${esc(i.nombre)}"></a>` : '<span class="pn-item__img"></span>'}
         <div>
-          <b>${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</b>
+          <b class="pn-item__n">${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</b>
           ${(i.detalle || []).length ? `<ul class="pn-item__det">${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+          ${i.mapa ? i.mapa.html : ''}
           <small>${[i.tipo === 'stock' ? 'Pieza en stock' : i.tipo === 'manual' ? '' : 'A medida', i.min != null ? rango(i.min, i.max) : '', i.link ? `<a href="${esc(i.link)}" target="_blank" rel="noopener">ver en la web</a>` : ''].filter(Boolean).join(' · ')}</small>
         </div>
       </li>`).join('');
@@ -420,13 +465,26 @@
     const pg = pagosDe(p).map((x) => ({ ...x }));
     const tieneMedida = p.medida_ok || (p.items || []).some((i) => { const st = (i.armado && i.armado.st) || {}; return st.medida === 'nose' || st.talle === 'nose' || /(medida|talle) a confirmar/i.test((i.detalle || []).join(' ')); });
     const msgs = p.telefono ? mensajes(p) : [];
-    abrirHoja(`
+    abrirHoja(`<div class="pn-ped"><div class="pn-ped__cab">
       <p class="pn-hoja__cod">${codigo(p.id)} · ${fecha(p.creado, true)}${p.origen !== 'web' ? ' · por ' + esc(p.origen) : ''}</p>
       <h2 id="hoja-t">${esc(p.nombre)}</h2>
       <div class="pn-etapas${p.estado === 'cancelado' ? ' es-cancelado' : ''}" data-estados>${ETAPAS.map(([id, n], i) => `<button type="button" data-estado="${id}" class="${i < idx ? 'hecho' : ''}${i === idx ? ' actual' : ''}" aria-pressed="${i === idx}">${n}</button>`).join('')}</div>
       ${p.estado === 'cancelado' ? '<p class="pn-cancelado">Este pedido está cancelado. Tocá una etapa para reactivarlo.</p>'
         : `<div class="pn-segui"><span>El cliente ve: <b>${ETAPAS[idx] ? ETAPAS[idx][2] : estadoNombre(p.estado)}</b>${p.entrega ? ` · entrega ${diaEntrega(p.entrega)}` : ''}</span>${segui ? `<span class="pn-segui__acc"><a class="pn-link" href="${esc(segui)}" target="_blank" rel="noopener">Ver su seguimiento</a><button class="pn-link" type="button" data-copiar="${esc(segui)}">Copiar link</button></span>` : ''}</div>`}
-      ${fl.length && p.estado !== 'cancelado' ? `<p class="pn-falta"><b>Falta ${esc(lista(fl))}.</b> ${pideMedida(p) ? 'Pedíselo con el mensaje de abajo y anotalo en «Medida confirmada».' : 'Completalo abajo.'}</p>` : ''}
+      ${fl.length && p.estado !== 'cancelado' ? `<p class="pn-falta"><b>Falta ${esc(lista(fl))}.</b> ${pideMedida(p) ? 'Pedíselo con el mensaje listo y anotalo en «Medida confirmada».' : 'Completalo en el pedido.'}</p>` : ''}
+      </div>
+      <div class="pn-ped__izq">
+      <div class="pn-bloque pn-bloque--pidio">
+        <div class="pn-bloque__fila"><h3 class="pn-bloque__t">Lo que pidió</h3><button class="pn-link" type="button" data-taller>Hoja para el taller</button></div>
+        <ul class="pn-items">${items}</ul>
+        <p class="pn-estimado">Total estimado en la web: <b>${rango(p.total_min, p.total_max)}</b></p>
+      </div>
+      <div class="pn-bloque">
+        <h3 class="pn-bloque__t">Materiales que lleva</h3>
+        <div data-ped-mat><p class="pn-ayuda">Cargando…</p></div>
+      </div>
+      </div>
+      <div class="pn-ped__der">
       <div class="pn-cliente">
         <div class="pn-cliente__datos">${p.telefono ? `<span>${esc(p.telefono)}</span>` : '<span>Sin teléfono</span>'}<span>Paga con ${esc(p.pago)}</span></div>
         ${p.comentarios ? `<p class="pn-coment"><b>Comentario</b>${esc(p.comentarios)}</p>` : ''}
@@ -440,16 +498,6 @@
         </div>${!m.ahora && i === msgs.length - 1 ? '</details>' : ''}`).join('')}
         <a class="pn-link" href="https://wa.me/${tel}" target="_blank" rel="noopener">Escribirle otra cosa</a>
       </div>` : ''}
-
-      <div class="pn-bloque">
-        <div class="pn-bloque__fila"><h3 class="pn-bloque__t">Lo que pidió</h3><button class="pn-link" type="button" data-taller>Hoja para el taller</button></div>
-        <ul class="pn-items">${items}</ul>
-        <p class="pn-estimado">Total estimado en la web: <b>${rango(p.total_min, p.total_max)}</b></p>
-      </div>
-      <div class="pn-bloque">
-        <h3 class="pn-bloque__t">Materiales que lleva</h3>
-        <div data-ped-mat><p class="pn-ayuda">Cargando…</p></div>
-      </div>
 
       <form data-form-pedido>
         <div class="pn-bloque">
@@ -481,7 +529,8 @@
             <button class="pn-link pn-link--peligro" type="button" data-borrar>Borrar</button>
           </div>
         </div>
-      </form>`);
+      </form>
+      </div></div>`, true);
 
     const f = $('[data-form-pedido]', cuerpo);
     // los pagos anotados y cuánto falta, al día con lo que se escribe
@@ -542,7 +591,7 @@
       <p class="pt__meta">${[p.entrega ? 'Entrega: <b>' + esc(diaLargo(p.entrega)) + '</b>' : 'Sin fecha de entrega', p.telefono ? 'Tel. ' + esc(p.telefono) : '', p.medida_ok ? 'Medida confirmada: <b>' + esc(p.medida_ok) + '</b>' : ''].filter(Boolean).join(' · ')}</p>
       ${(p.items || []).map((i) => `<div class="pt__item">
         ${seguro(i.foto) ? `<img src="${esc(seguro(i.foto))}" alt="">` : '<span class="pt__sinfoto"></span>'}
-        <div><h2>${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</h2>${(i.detalle || []).length ? `<ul>${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}</div>
+        <div><h2>${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</h2>${(i.detalle || []).length ? `<ul>${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${mapaCueros(i) ? `<p class="pt__mapa"><b>Dónde va cada cuero.</b> ${esc(mapaCueros(i).frase)}</p>` : ''}</div>
       </div>`).join('')}
       ${p.comentarios ? `<div class="pt__nota"><b>Comentario del cliente</b>${esc(p.comentarios)}</div>` : ''}
       ${p.notas ? `<div class="pt__nota"><b>Notas</b>${esc(p.notas)}</div>` : ''}
@@ -589,7 +638,7 @@
             <label class="pn-ancho">Qué pidió (una pieza por renglón) <textarea name="items" rows="3" required placeholder="Cinto faja cebra con hebilla flor&#10;Tarjetero suela"></textarea></label>
             <label>Precio acordado <input type="number" name="precio" min="0" step="1" inputmode="numeric" required></label>
             <label>Va a pagar con <select name="pago"><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option></select></label>
-            <label class="pn-ancho">Fecha de entrega <input type="date" name="entrega"></label>
+            <label class="pn-ancho">Fecha de entrega <input type="date" name="entrega" value="${new Date(Date.now() + 3 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}"></label>
             <label class="pn-ancho">Notas <textarea name="notas" rows="2"></textarea></label>
           </div>
         </div>
@@ -1225,11 +1274,12 @@
      ========================================================= */
   let vtPer = 90, vtVista = 'numeros', cliBusca = '', nombresVt = null;
   async function cargarVentas() {
-    await traerPedidos();
-    if (!nombresVt) {
-      const [cs, ps] = await Promise.all([api('cueros?select=id,nombre').catch(() => []), api('precios?select=id,nombre').catch(() => [])]);
-      nombresVt = {}; cs.forEach((c) => { nombresVt['cuero:' + c.id] = c.nombre; }); ps.forEach((x) => { nombresVt[x.id] = x.nombre; });
-    }
+    await Promise.all([traerPedidos(), cargarNombres()]);
+  }
+  async function cargarNombres() {
+    if (nombresVt) return;
+    const [cs, ps] = await Promise.all([api('cueros?select=id,nombre').catch(() => []), api('precios?select=id,nombre').catch(() => [])]);
+    nombresVt = {}; cs.forEach((c) => { nombresVt['cuero:' + c.id] = c.nombre; }); ps.forEach((x) => { nombresVt[x.id] = x.nombre; });
   }
   const lindo = (id) => String(id || '').replace(/-/g, ' ').replace(/^./, (l) => l.toUpperCase());
   const nombreCuero = (id) => (nombresVt && nombresVt['cuero:' + id]) || lindo(id);
@@ -1734,7 +1784,7 @@
     mostrar(v); window.scrollTo(0, 0); animar = animarSt = true;
     if (location.hash.slice(1) !== (v === 'pedidos' ? '' : v)) history.replaceState(null, '', v === 'pedidos' ? location.pathname : '#' + v);
     try {
-      if (v === 'pedidos') await cargar();
+      if (v === 'pedidos' || v === 'historial') await cargar();
       else if (v === 'finanzas') { await cargarFin(); pintarFin(); }
       else if (v === 'ventas') { await cargarVentas(); pintarVentas(); }
       else if (v === 'materiales') { await cargarMat(); pintarMat(); }

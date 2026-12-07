@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/admin.css?v=14">
+  <link rel="stylesheet" href="css/admin.css?v=15">
 </head>
 <body data-seccion="cargando">
   <!-- celular: barra de arriba con el logo -->
@@ -27,6 +27,7 @@
     <nav class="pn-menu" aria-label="Secciones">
       <span class="pn-menu__marca" data-marca aria-hidden="true"></span>
       <button type="button" data-ir="pedidos" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 18h4"/></svg><span>Pedidos</span><small data-nav-nuevos></small></button>
+      <button type="button" data-ir="historial" class="pn-menu__hist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Historial</span></button>
       <button type="button" data-ir="finanzas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2.1 2.9.9 2.9 2.1-1.3 2.1-2.9 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6v1.8M12 16.2V18"/></svg><span>Finanzas</span></button>
       <button type="button" data-ir="ventas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-6M12 20V8M17 20v-9"/></svg><span>Ventas</span></button>
       <button type="button" data-ir="materiales"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4-8 4-8-4zM4 8v8l8 4 8-4V8M12 12v8"/></svg><span>Materiales</span><small data-nav-comprar></small></button>
@@ -90,20 +91,30 @@
           <button class="pn-btn" type="button" data-nuevo>Cargar pedido</button>
         </div>
       </header>
-      <div class="pn-cifras" data-cifras></div>
-      <div class="pn-vistas" role="tablist" aria-label="Ver los pedidos" data-ped-vistas>
-        <button type="button" role="tab" data-ped-vista="tablero" aria-selected="true">Por etapa</button>
-        <button type="button" role="tab" data-ped-vista="semana" aria-selected="false">Por día de entrega</button>
+      <!-- lo que entra va primero y grande -->
+      <div class="pn-nuevos" data-nuevos></div>
+      <div class="pn-curso__top">
+        <h2>En marcha</h2>
+        <div class="pn-vistas" role="tablist" aria-label="Ver los pedidos" data-ped-vistas>
+          <button type="button" role="tab" data-ped-vista="tablero" aria-selected="true">Por etapa</button>
+          <button type="button" role="tab" data-ped-vista="semana" aria-selected="false">Por día de entrega</button>
+        </div>
       </div>
       <div class="pn-tablero" data-tablero></div>
       <div class="pn-agenda" data-agenda hidden></div>
-      <div class="pn-hist">
-        <div class="pn-hist__top">
-          <h2>Historial</h2>
-          <div class="pn-tabs" data-tabs role="tablist"></div>
+      <p class="pn-ver-hist"><button class="pn-link" type="button" data-ir-hist>Ver el historial de pedidos</button></p>
+    </section>
+
+    <!-- historial: todos los pedidos, con su estado -->
+    <section class="pn-sec" data-vista="historial" hidden>
+      <header class="pn-top">
+        <div class="pn-top__t"><p class="pn-top__fecha">Todos los pedidos</p><h1>Historial</h1></div>
+        <div class="pn-top__acc">
+          <input class="pn-buscar" type="search" placeholder="Buscar nombre, teléfono o número" data-buscar-h aria-label="Buscar en el historial">
         </div>
-        <div data-historial></div>
-      </div>
+      </header>
+      <div class="pn-tabs pn-tabs--hist" data-tabs role="tablist"></div>
+      <div data-historial></div>
     </section>
 
     <!-- finanzas: lo que entra (pagos de los pedidos) y lo que sale (gastos con su ticket) -->
@@ -217,6 +228,6 @@
 
   <div class="pn-aviso" data-aviso role="status" aria-live="polite"></div>
 
-  <script src="js/admin.js?v=15"></script>
+  <script src="js/admin.js?v=16"></script>
 </body>
 </html>

@@ -55,9 +55,9 @@
           { id: 'mono', name: 'Moño', desc: 'Angosta al medio, con la hebilla, y ancha a los costados.' },
           { id: 'cruzada', name: 'Cruzada', desc: 'Adelante cruza en diagonal, más alta de un lado.' }] },
         { key: 'cuero', label: 'Cuero', tipo: 'cuero', titulo: 'El cuero principal', hint: 'Es el de adelante, donde va la hebilla.' },
-        { key: 'combo', label: 'Cueros', titulo: '¿Uno o dos cueros?', hint: 'Así se combinan los cueros en nuestros cintos.', opciones: (st) => [
-          { id: 'solo', name: 'Un solo cuero', desc: st.tipo === 'funcional' ? 'Todo el cinto en el cuero principal.' : 'Toda la faja en el cuero principal.' },
-          { id: 'costados', name: 'Dos cueros', desc: st.tipo === 'funcional' ? 'Adelante el principal; a los costados, lejos de la hebilla y los agujeros, el otro.' : 'Adelante el principal y los costados en otro, con cortes en diagonal.' }].concat(st.tipo === 'decorativo' ? [{ id: 'alternado', name: 'Dos cueros alternados', desc: 'Cada uno se repite dos veces: adelante y atrás el principal, a los costados el otro.' }] : []) },
+        { key: 'combo', label: 'Colores', titulo: '¿Uno o dos colores?', hint: 'Así se combinan los cueros en nuestros cintos.', opciones: (st) => [
+          { id: 'solo', name: 'Un solo color', desc: st.tipo === 'funcional' ? 'Todo el cinto en el mismo cuero.' : 'Toda la faja en el mismo cuero.' },
+          { id: 'alternado', name: 'Dos colores alternados', desc: st.tipo === 'funcional' ? 'El principal adelante, con la hebilla y los agujeros, y atrás; el otro a los costados.' : 'El principal adelante y atrás; el otro a los costados, con cortes en diagonal.' }] },
         { key: 'union', label: 'Unión', titulo: 'La unión', hint: 'Cómo se unen los dos cueros.', si: (st) => st.combo === 'costados' || st.combo === 'alternado', opciones: () => D.uniones.map((o) => ({ ...o, etiqueta: plus(o.price) })) },
         { key: 'cuero2', label: 'Segundo cuero', tipo: 'cuero', titulo: 'El segundo cuero', hint: 'Elegí uno que contraste con el principal.', si: (st) => st.combo === 'costados' || st.combo === 'alternado', excluir: 'cuero' },
         { key: 'cierre', label: 'Cierre', titulo: '¿Cómo cierra?', hint: 'Con hebilla adelante o con broches al costado.', si: (st) => st.tipo === 'decorativo', opciones: () => [
@@ -76,7 +76,8 @@
       ],
       describir: (st) => [
         find(D.tipos, st.tipo) && (st.tipo === 'decorativo' ? 'Faja' + (st.forma ? ' ' + { recta: 'recta', asimetrica: 'asimétrica', mono: 'moño', cruzada: 'cruzada' }[st.forma] : '') : 'Cinto funcional'),
-        st.cuero && cueroName(st.cuero) + (st.cuero2 ? (st.combo === 'alternado' ? ' alternado con ' : ' con ') + cueroName(st.cuero2).toLowerCase() : ''),
+        // dicho claro, para que en el taller se sepa qué cuero va en cada parte
+        st.cuero && (st.cuero2 ? (st.combo === 'alternado' ? `${cueroName(st.cuero)} adelante y atrás, ${cueroName(st.cuero2).toLowerCase()} a los costados` : `${cueroName(st.cuero)} adelante, ${cueroName(st.cuero2).toLowerCase()} en el resto`) : cueroName(st.cuero)),
         st.cierre === 'broches' && 'Cierra con broches al costado' + (st.metalCierre ? ' (' + nombre(D.metales, st.metalCierre).toLowerCase() + ')' : ''),
         find(D.hebillas, st.hebilla) && 'Hebilla ' + find(D.hebillas, st.hebilla).name.toLowerCase(),
         st.union && st.union !== 'ninguna' && 'Unión ' + find(D.uniones, st.union).name.toLowerCase(),
