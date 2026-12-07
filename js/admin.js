@@ -348,9 +348,12 @@
     if (['en_produccion', 'listo', 'entregado'].includes(estado) && !((datos.cobrado ?? cobradoDe(p)) > 0)
       && !confirm('Este pedido todavía no figura cobrado. ¿Lo pasás igual a «' + (ETAPAS[etapa(estado)] || [])[1] + '»?')) return false;
     try {
+      const antes = p.estado;
       const [r] = await api(`pedidos?id=eq.${p.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...datos, estado }) });
       Object.assign(p, r); pintar();
-      aviso(`${codigo(p.id)}: ${(ETAPAS[etapa(estado)] || [, estadoNombre(estado)])[1]}.${p.seguimiento ? ' Ya lo ve en su seguimiento.' : ''}`);
+      // el stock: al pasar al taller se descuenta lo que lleva; si vuelve atrás o se cancela, se devuelve
+      const extra = etapa(estado) >= 1 && etapa(antes) < 1 ? await descontar(p) : etapa(estado) < 1 ? await devolver(p) : '';
+      aviso(`${codigo(p.id)}: ${(ETAPAS[etapa(estado)] || [, estadoNombre(estado)])[1]}.${p.seguimiento ? ' Ya lo ve en su seguimiento.' : ''}${extra}`, /No se pudieron/.test(extra));
       return true;
     } catch (e) { aviso(errorDe(e), true); return false; }
   }
@@ -443,6 +446,10 @@
         <ul class="pn-items">${items}</ul>
         <p class="pn-estimado">Total estimado en la web: <b>${rango(p.total_min, p.total_max)}</b></p>
       </div>
+      <div class="pn-bloque">
+        <h3 class="pn-bloque__t">Materiales que lleva</h3>
+        <div data-ped-mat><p class="pn-ayuda">Cargando…</p></div>
+      </div>
 
       <form data-form-pedido>
         <div class="pn-bloque">
@@ -512,11 +519,13 @@
       // se cobra antes de producir: moverA avisa si no hay ningún pago
       if (await moverA(p, b.dataset.estado, datosDe(f, p, pg))) abrir(p.id);
     });
+    pintarMatPedido(p);
     const cancelar = $('[data-cancelar]', cuerpo);
     if (cancelar) cancelar.addEventListener('click', async () => { if (confirm('¿Cancelar este pedido?')) await guardarPedido(p, { ...datosDe(f, p, pg), estado: 'cancelado' }); });
     $('[data-borrar]', cuerpo).addEventListener('click', async () => {
       if (!confirm(`¿Borrar el pedido ${codigo(p.id)} de ${p.nombre}? No se puede deshacer. Si no se hace, mejor cancelalo.`)) return;
       try {
+        await devolver(p);
         await api(`stock?pedido_id=eq.${p.id}&estado=eq.reservada`, { method: 'PATCH', body: JSON.stringify({ estado: 'disponible', pedido_id: null }) });
         await api(`pedidos?id=eq.${p.id}`, { method: 'DELETE' }); pedidos = pedidos.filter((x) => x.id !== p.id); cerrarHoja(); pintar(); aviso('Pedido borrado. Si tenía piezas de la tienda, volvieron a la venta.');
       }
@@ -560,7 +569,8 @@
     try {
       const [r] = await api(`pedidos?id=eq.${p.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) });
       const caja = $('.pn-hoja__in', hoja), sc = caja.scrollTop;
-      Object.assign(p, r); pintar(); quieto = true; abrir(p.id); caja.scrollTop = sc; aviso(txt);
+      const extra = datos.estado === 'cancelado' ? await devolver(p) : '';
+      Object.assign(p, r); pintar(); quieto = true; abrir(p.id); caja.scrollTop = sc; aviso(txt + extra);
     } catch (e) { aviso(errorDe(e), true); }
   }
 
@@ -943,12 +953,17 @@
   const catG = (id) => (CATS_G.find((c) => c[0] === id) || [, 'Otro'])[1];
   const nombreMes = (ym, corto) => new Date(ym + '-15T12:00:00').toLocaleDateString('es-UY', corto ? { month: 'short' } : { month: 'long', year: 'numeric' }).replace('.', '').replace(' de ', ' ').replace(/^./, (l) => l.toUpperCase());
   const mesAntes = (ym, n) => { const d = new Date(ym + '-15T12:00:00'); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 7); };
-  let gastos = [], finMes = hoy().slice(0, 7), sinGastos = false;
+  let gastos = [], finMes = hoy().slice(0, 7), sinGastos = false, finDesde = null, cajaMovs = [], sinCaja = false;
 
   async function cargarFin() {
-    const [, g] = await Promise.all([traerPedidos(), api('gastos?select=*&order=fecha.desc,id.desc&limit=3000').catch((e) => { if (/42P01|does not exist|404|PGRST205/.test(String(e.message))) return null; throw e; })]);
+    const [, g, aj, cj] = await Promise.all([traerPedidos(), api('gastos?select=*&order=fecha.desc,id.desc&limit=3000').catch((e) => { if (/42P01|does not exist|404|PGRST205/.test(String(e.message))) return null; throw e; }),
+      api('ajustes?select=*').catch(() => null), api('caja?select=*&order=fecha.desc,id.desc&limit=2000').catch(() => null)]);
     sinGastos = g === null; gastos = g || [];
+    finDesde = aj ? ((aj.find((x) => x.id === 'finanzas_desde') || {}).valor || null) : null;
+    sinCaja = cj === null; cajaMovs = cj || [];
+    try { await cargarTaller(); } catch (e) { /* sin el paso 13: los gastos no suman al stock */ }
   }
+  const fechaLarga = (s) => new Date(s + 'T12:00:00').toLocaleDateString('es-UY', { day: 'numeric', month: 'long', year: 'numeric' });
 
   // la foto del ticket está en una carpeta privada: se baja con la sesión y se muestra desde la memoria
   const tickets = {};
@@ -976,20 +991,24 @@
   }
 
   function pintarFin() {
-    const ent = entradas(), del = (ym) => (x) => String(x.fecha || '').startsWith(ym);
-    const meses = [...new Set([hoy().slice(0, 7), ...ent.map((x) => String(x.fecha).slice(0, 7)), ...gastos.map((g) => String(g.fecha).slice(0, 7))])].filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
+    // las cuentas arrancan en la fecha de arranque: lo anterior queda guardado pero no cuenta
+    const dsd = finDesde || '0000-00-00', ent = entradas().filter((x) => String(x.fecha) >= dsd), gas = gastos.filter((g) => String(g.fecha) >= dsd);
+    const del = (ym) => (x) => String(x.fecha || '').startsWith(ym);
+    $('[data-fin-desde]').innerHTML = finDesde ? `Desde el ${fechaLarga(finDesde)} · <button class="pn-link" type="button" data-fin-arranque>Cambiar</button>` : 'Lo que entra y lo que sale';
+    const meses = [...new Set([hoy().slice(0, 7), ...ent.map((x) => String(x.fecha).slice(0, 7)), ...gas.map((g) => String(g.fecha).slice(0, 7))])].filter((m) => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
     if (!meses.includes(finMes)) finMes = meses[0];
     $('[data-fin-mes]').innerHTML = meses.map((m) => `<option value="${m}" ${m === finMes ? 'selected' : ''}>${nombreMes(m)}</option>`).join('');
-    const entMes = ent.filter(del(finMes)), gasMes = gastos.filter(del(finMes));
+    const entMes = ent.filter(del(finMes)), gasMes = gas.filter(del(finMes));
     const entro = entMes.reduce((s, x) => s + x.monto, 0), gasto = gasMes.reduce((s, g) => s + g.monto, 0);
     const porCobrar = pedidos.filter(activo).filter(debe).reduce((s, p) => s + p.precio_final - cobradoDe(p), 0);
     $('[data-fin-cifras]').innerHTML = cifra(entro, 'Entró', `${entMes.length} ${entMes.length === 1 ? 'pago' : 'pagos'} de pedidos`, '', true)
       + cifra(gasto, 'Se gastó', `${gasMes.length} ${gasMes.length === 1 ? 'gasto' : 'gastos'}`, '', true)
       + cifra(entro - gasto, 'Quedó', entro - gasto < 0 ? 'Se gastó más de lo que entró' : 'Lo que entró menos lo gastado', entro - gasto < 0 ? 'alerta' : 'oscura', true)
-      + cifra(porCobrar, 'Por cobrar', 'De los pedidos en curso', porCobrar ? 'alerta' : '', true);
+      + cifra(enCaja(ent, gas), 'En caja', finDesde ? 'Desde el arranque, con aportes y retiros' : 'Todo lo que entró y salió', enCaja(ent, gas) < 0 ? 'alerta' : '', true);
+    pintarCaja(ent, gas, porCobrar);
 
     // mes a mes: lo que entró y lo que se gastó, los últimos 6 meses
-    const seis = Array.from({ length: 6 }, (_, i) => mesAntes(finMes, 5 - i)).map((m) => ({ m, e: ent.filter(del(m)).reduce((s, x) => s + x.monto, 0), g: gastos.filter(del(m)).reduce((s, x) => s + x.monto, 0) }));
+    const seis = Array.from({ length: 6 }, (_, i) => mesAntes(finMes, 5 - i)).map((m) => ({ m, e: ent.filter(del(m)).reduce((s, x) => s + x.monto, 0), g: gas.filter(del(m)).reduce((s, x) => s + x.monto, 0) }));
     const tope = Math.max(1, ...seis.flatMap((x) => [x.e, x.g]));
     $('[data-fin-ley]').innerHTML = '<span><i class="pn-ley__e"></i>Entró</span><span><i class="pn-ley__g"></i>Se gastó</span>';
     $('[data-fin-meses]').innerHTML = `<div class="pn-barras">${seis.map((x) => `
@@ -1025,9 +1044,88 @@
   $('[data-vista="finanzas"]').addEventListener('click', (e) => {
     const m = e.target.closest('[data-ir-mes]'); if (m) { finMes = m.dataset.irMes; pintarFin(); return; }
     const g = e.target.closest('[data-gasto]'); if (g) { abrirGasto(gastos.find((x) => x.id === +g.dataset.gasto)); return; }
+    if (e.target.closest('[data-fin-arranque]')) { cambiarArranque(); return; }
+    if (e.target.closest('[data-caja-nuevo]')) { abrirCaja(null); return; }
+    const cj = e.target.closest('[data-caja]'); if (cj) { abrirCaja(cajaMovs.find((x) => x.id === +cj.dataset.caja)); return; }
     const a = e.target.closest('[data-abrir]'); if (a) abrir(+a.dataset.abrir);
   });
   $('[data-gasto-nuevo]').addEventListener('click', () => { if (sinGastos) aviso('Falta correr en Supabase el SQL del paso 12 (12-finanzas-y-taller.sql).', true); else abrirGasto(null); });
+
+  // en caja: lo que entró menos lo gastado desde el arranque, más lo que se puso y menos lo que se sacó
+  const cajaDesde = () => cajaMovs.filter((x) => !finDesde || String(x.fecha) >= finDesde);
+  const enCaja = (ent, gas) => ent.reduce((s, x) => s + x.monto, 0) - gas.reduce((s, x) => s + x.monto, 0) + cajaDesde().reduce((s, x) => s + (x.tipo === 'aporte' ? 1 : -1) * x.monto, 0);
+  function pintarCaja(ent, gas, porCobrar) {
+    const c = $('[data-fin-caja]');
+    if (sinCaja) { c.innerHTML = '<p class="pn-ayuda">Para la plata del negocio y la fecha de arranque, falta correr en Supabase el SQL del paso 13.</p>'; return; }
+    const cs = cajaDesde(), ap = cs.filter((x) => x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), re = cs.filter((x) => x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0);
+    const e = ent.reduce((s, x) => s + x.monto, 0), g = gas.reduce((s, x) => s + x.monto, 0), total = e - g + ap - re;
+    const porQuien = [...new Set(cs.map((x) => x.quien))].map((q) => ({ q, a: cs.filter((x) => x.quien === q && x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), r: cs.filter((x) => x.quien === q && x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0) }));
+    c.innerHTML = `<div class="pn-caja__t"><h2>Plata del negocio</h2><button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-caja-nuevo>Anotar aporte o retiro</button></div>
+      <p class="pn-caja__sub">${finDesde ? `Desde el ${fechaLarga(finDesde)}.` : ''} Lo que hay del emprendimiento: lo que entró por pedidos, menos los gastos, más lo que pone cada uno y menos lo que saca.</p>
+      <div class="pn-plata__in">
+        <div class="pn-cuenta">
+          <div><span>Entró por pedidos</span><b>${money(e)}</b></div>
+          <div><span>Se gastó</span><b>${g ? '−' + money(g) : money(0)}</b></div>
+          <div><span>Aportes</span><b>${ap ? '+' + money(ap) : money(0)}</b></div>
+          <div><span>Retiros</span><b>${re ? '−' + money(re) : money(0)}</b></div>
+          <div class="pn-cuenta__total${total < 0 ? ' es-neg' : ''}"><span>En caja</span><b>${money(total)}</b></div>
+          ${porCobrar ? `<p class="pn-ayuda">Y faltan cobrar ${money(porCobrar)} de los pedidos en curso.</p>` : ''}
+        </div>
+        <div>
+          ${porQuien.length ? `<div class="pn-quien">${porQuien.map((x) => `<div><b>${esc(x.q)}</b><span>Puso ${money(x.a)}${x.r ? ` · sacó ${money(x.r)}` : ''}</span></div>`).join('')}</div>` : ''}
+          ${cs.length ? cs.slice(0, 8).map((x) => `<button type="button" class="pn-mov" data-caja="${x.id}"><span class="pn-mov__txt"><b>${x.tipo === 'aporte' ? 'Aporte' : 'Retiro'} de ${esc(x.quien)}</b><span>${fecha(x.fecha)}${x.nota ? ' · ' + esc(x.nota) : ''}</span></span><span class="pn-mov__v${x.tipo === 'aporte' ? ' pn-mov__v--mas' : ''}">${x.tipo === 'aporte' ? '' : '− '}${money(x.monto)}</span></button>`).join('')
+            : '<p class="pn-ayuda">Ningún aporte ni retiro todavía. Por ejemplo: la plata que ponés para los anuncios, o lo que se saca como sueldo.</p>'}
+        </div>
+      </div>`;
+  }
+  function abrirCaja(x) {
+    const nuevo = !x; x = x || { fecha: hoy(), tipo: 'aporte', quien: 'Santiago', monto: '', nota: '' };
+    abrirHoja(`<p class="pn-hoja__cod">Plata del negocio</p><h2 id="hoja-t">${nuevo ? 'Aporte o retiro' : (x.tipo === 'aporte' ? 'Aporte' : 'Retiro') + ' de ' + esc(x.quien)}</h2>
+      <form data-form-caja>
+        <div class="pn-bloque">
+          <div class="pn-seg" role="radiogroup">${[['aporte', 'Puso plata'], ['retiro', 'Sacó plata']].map(([v, n]) => `<label><input type="radio" name="tipo" value="${v}" ${x.tipo === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+        </div>
+        <div class="pn-bloque">
+          <div class="pn-campos">
+            <label>Quién <select name="quien">${[...new Set(['Julia', 'Santiago', x.quien])].map((q) => `<option ${q === x.quien ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select></label>
+            <label>Monto ($) <input name="monto" type="number" min="1" step="1" inputmode="numeric" required value="${x.monto}"></label>
+            <label>Fecha <input name="fecha" type="date" required value="${x.fecha}"></label>
+            <label>Para qué <input name="nota" maxlength="200" value="${esc(x.nota || '')}" placeholder="Ej.: anuncios de diciembre"></label>
+          </div>
+        </div>
+        <div class="pn-pie"><button class="pn-btn" type="submit">Guardar</button>${nuevo ? '' : '<div class="pn-pie__links"><button class="pn-link pn-link--peligro" type="button" data-caja-borrar>Borrar</button></div>'}</div>
+      </form>`);
+    const f = $('[data-form-caja]', cuerpo);
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const d = { tipo: f.tipo.value, quien: f.quien.value, monto: num(f.monto.value), fecha: f.fecha.value, nota: f.nota.value.trim() || null };
+      try {
+        if (nuevo) { const [r] = await api('caja', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(d) }); cajaMovs.unshift(r); }
+        else { const [r] = await api(`caja?id=eq.${x.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(d) }); Object.assign(x, r); }
+        cajaMovs.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id);
+        cerrarHoja(); pintarFin(); aviso('Guardado.');
+      } catch (err) { aviso(errorDe(err), true); }
+    });
+    const b = $('[data-caja-borrar]', cuerpo);
+    if (b) b.addEventListener('click', async () => {
+      if (!confirm('¿Borrar este movimiento? No se puede deshacer.')) return;
+      try { await api(`caja?id=eq.${x.id}`, { method: 'DELETE' }); cajaMovs = cajaMovs.filter((y) => y.id !== x.id); cerrarHoja(); pintarFin(); aviso('Borrado.'); }
+      catch (err) { aviso(errorDe(err), true); }
+    });
+  }
+  function cambiarArranque() {
+    abrirHoja(`<p class="pn-hoja__cod">Finanzas</p><h2 id="hoja-t">Desde cuándo cuentan</h2>
+      <p class="pn-hoja__sub">Las cuentas (lo que entró, lo gastado y la caja) arrancan este día. Lo anterior queda guardado, pero no se suma.</p>
+      <form data-form-arranque><div class="pn-bloque"><label>Fecha de arranque <input type="date" name="d" required value="${finDesde || hoy()}"></label></div>
+      <div class="pn-pie"><button class="pn-btn" type="submit">Guardar</button></div></form>`);
+    $('[data-form-arranque]', cuerpo).addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const d = ev.target.d.value;
+      try {
+        await api('ajustes', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: 'finanzas_desde', valor: d }) });
+        finDesde = d; finMes = hoy().slice(0, 7); cerrarHoja(); pintarFin(); aviso('Listo: las cuentas arrancan el ' + fechaLarga(d) + '.');
+      } catch (err) { aviso(errorDe(err), true); }
+    });
+  }
 
   function abrirGasto(g) {
     const nuevo = !g; g = g || { fecha: hoy(), monto: '', categoria: 'cuero', detalle: '', ticket: null };
@@ -1050,6 +1148,12 @@
           <h3 class="pn-bloque__t">En qué</h3>
           <div class="pn-seg" role="radiogroup">${CATS_G.map(([id, n]) => `<label><input type="radio" name="categoria" value="${id}" ${g.categoria === id ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
         </div>
+        ${tallerListo && !falta13 ? `<div class="pn-bloque" data-compra-bloque>
+          <h3 class="pn-bloque__t">Qué entró al taller</h3>
+          <p class="pn-ayuda" style="margin:-6px 0 12px">Lo que compraste suma al stock solo. Cueros en m², lo demás por unidad.</p>
+          <div data-compra-filas>${(nuevo ? [] : movs.filter((m) => m.gasto_id === g.id)).map((m) => filaCompra({ item: m.item, cantidad: Number(m.cantidad) })).join('')}</div>
+          <button class="pn-link" type="button" data-compra-mas>Agregar lo que compraste</button>
+        </div>` : ''}
         <div class="pn-pie">
           <button class="pn-btn" type="submit">${nuevo ? 'Guardar gasto' : 'Guardar'}</button>
           ${nuevo ? '' : '<div class="pn-pie__links"><button class="pn-link pn-link--peligro" type="button" data-borrar-gasto>Borrar</button></div>'}
@@ -1069,12 +1173,37 @@
       catch (err) { aviso('No se pudo subir la foto. ' + errorDe(err), true); }
     });
     tc.addEventListener('click', (e) => { if (e.target.closest('[data-ticket-quitar]')) { ticket = null; pintarT(); } });
+    const cb = $('[data-compra-bloque]', cuerpo);
+    const unidades = () => cb && $$('[data-compra-fila]', cb).forEach((r) => { $('[data-compra-u]', r).textContent = unidadDe($('select', r).value); });
+    const verCompra = () => { if (cb) cb.hidden = !['cuero', 'hebillas', 'herrajes', 'hilos'].includes(f.categoria.value) && !$$('[data-compra-fila]', cb).length; };
+    if (cb) {
+      cb.addEventListener('click', (e) => {
+        if (e.target.closest('[data-compra-mas]')) { $('[data-compra-filas]', cb).insertAdjacentHTML('beforeend', filaCompra({ item: f.categoria.value === 'cuero' ? 'cuero:' + (cueros[0] || {}).id : f.categoria.value === 'hebillas' ? (materiales.find((m) => m.grupo === 'hebilla') || {}).id : '', cantidad: '' })); unidades(); }
+        const q = e.target.closest('[data-compra-quitar]'); if (q) { q.closest('[data-compra-fila]').remove(); verCompra(); }
+      });
+      cb.addEventListener('change', unidades);
+      f.addEventListener('change', (e) => { if (e.target.name === 'categoria') verCompra(); });
+      unidades(); verCompra();
+    }
+    const comprado_ = () => (cb ? $$('[data-compra-fila]', cb).map((r) => ({ item: $('select', r).value, cantidad: Number($('input', r).value) || 0 })).filter((x) => x.item && x.cantidad > 0) : []);
     f.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const datos = { monto: num(f.monto.value) || 0, fecha: f.fecha.value, categoria: f.categoria.value, detalle: f.detalle.value.trim() || null, ticket: ticket || null };
       try {
-        if (nuevo) { const [r] = await api('gastos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) }); gastos.unshift(r); }
+        let gid = g.id;
+        if (nuevo) { const [r] = await api('gastos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) }); gastos.unshift(r); gid = r.id; }
         else { const [r] = await api(`gastos?id=eq.${g.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) }); Object.assign(g, r); }
+        // lo comprado: se reemplazan los movimientos de este gasto (la base corrige lo que hay)
+        if (cb) {
+          const L = comprado_(), antes = movs.filter((m) => m.gasto_id === gid);
+          const igual = antes.length === L.length && L.every((x) => antes.some((m) => m.item === x.item && Number(m.cantidad) === x.cantidad));
+          if (!igual) {
+            if (antes.length) await api(`movimientos?gasto_id=eq.${gid}`, { method: 'DELETE' });
+            movs = movs.filter((m) => m.gasto_id !== gid);
+            if (L.length) movs.unshift(...await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(L.map((x) => ({ ...x, tipo: 'compra', gasto_id: gid, fecha: datos.fecha, nota: datos.detalle }))) }));
+            await cargarStock();
+          }
+        }
         gastos.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id);
         finMes = datos.fecha.slice(0, 7); cerrarHoja(); pintarFin(); aviso(nuevo ? 'Gasto cargado.' : 'Guardado.');
       } catch (err) { aviso(errorDe(err), true); }
@@ -1085,7 +1214,8 @@
       try {
         await api(`gastos?id=eq.${g.id}`, { method: 'DELETE' });
         if (g.ticket && !/^https:/.test(g.ticket)) fetch(`${URL_}/storage/v1/object/tickets/${g.ticket}`, { method: 'DELETE', headers: { apikey: KEY, Authorization: `Bearer ${await token()}` } }).catch(() => {});
-        gastos = gastos.filter((x) => x.id !== g.id); cerrarHoja(); pintarFin(); aviso('Gasto borrado.');
+        gastos = gastos.filter((x) => x.id !== g.id); if (movs.some((m) => m.gasto_id === g.id)) { movs = movs.filter((m) => m.gasto_id !== g.id); cargarStock().catch(() => {}); }
+        cerrarHoja(); pintarFin(); aviso('Gasto borrado.');
       } catch (err) { aviso(errorDe(err), true); }
     });
   }
@@ -1200,7 +1330,8 @@
   let comprado = {};
   try { comprado = JSON.parse(localStorage.getItem(COMPRADO) || '{}'); } catch (e) { comprado = {}; }
   const sinStock = () => materiales.length && !('cantidad' in materiales[0]);
-  async function cargarMat() { await Promise.all([cargarStock(), cargarVentas()]); }
+  async function cargarMat() { await Promise.all([cargarStock(), cargarVentas()]); await cargarTaller(true); }
+  let cuFiltro = '';
   const poco = (x) => x.cantidad != null && x.minimo != null && Number(x.cantidad) <= Number(x.minimo);
 
   // lo que piden los pedidos que todavía no se terminaron
@@ -1245,17 +1376,34 @@
         ${topC.length ? `<p><b>Cueros:</b> ${topC.map((x) => `${esc(x.n)} (${x.c})`).join(', ')}</p>` : ''}${topH.length ? `<p><b>Hebillas:</b> ${topH.map((x) => `${esc(x.n)} (${x.c})`).join(', ')}</p>` : ''}</div>` : ''}`;
 
     const falta = sinStock();
-    const fila = (m, tabla) => `<div class="pn-hay__f${poco(m) ? ' es-poco' : ''}" data-hay-fila="${esc(m.id)}" data-tabla="${tabla}">
+    const COMPRA = { metro: 'Por metro', retazo: 'Solo retazos' };
+    const fila = (m, tabla) => { const k = tabla === 'cueros' ? 'cuero:' + m.id : m.id, info = tabla === 'cueros' ? [alcanza(m), dura(m, k)].filter(Boolean).join(' · ') : dura(m, k);
+      return `<div class="pn-hay__f${poco(m) ? ' es-poco' : ''}${m.en_web === false ? ' es-fuera' : ''}" data-hay-fila="${esc(m.id)}" data-tabla="${tabla}">
         ${tabla === 'cueros' ? `<span class="pn-cuero__img" style="background-image:url(img/cuero-${esc(m.id)}-sm.jpg)"></span>` : `<span class="pn-mini">${fotoDe(m.id) ? `<img src="${fotoDe(m.id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`}
-        <span class="pn-hay__n">${esc(m.nombre)}${poco(m) ? `<small>${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</small>` : ''}</span>
+        <button type="button" class="pn-hay__n" data-ficha="${esc(k)}">${esc(m.nombre)}${tabla === 'cueros' && !falta13 ? `<span class="pn-hay__tags"><i class="${m.compra ? 'es-' + m.compra : 'es-sin'}">${COMPRA[m.compra] || 'Sin clasificar'}</i>${m.en_web === false ? '<i class="es-fuera">No está en la web</i>' : ''}</span>` : ''}${poco(m) ? `<small>${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</small>` : ''}${info ? `<small class="pn-hay__info">${esc(info)}</small>` : ''}</button>
         <label class="pn-monto"><small>Hay</small><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small class="pn-hay__u">${esc(tabla === 'cueros' ? 'm²' : m.unidad === 'unidad' ? 'u.' : m.unidad)}</small></label>
         <label class="pn-monto"><small>Avisar con</small><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"></label>
-      </div>`;
-    const grupos = [['Cueros', cueros, 'cueros'], ...GRUPOS.filter(([g]) => g !== 'cuero').map(([g, n]) => [n, materiales.filter((m) => m.grupo === g), 'materiales'])].filter(([, xs]) => xs.length);
+      </div>`; };
+    const cuCuenta = (v) => cueros.filter((c) => (v === 'sin' ? !c.compra : c.compra === v)).length;
+    const cuVis = cueros.filter((c) => !cuFiltro || (cuFiltro === 'sin' ? !c.compra : cuFiltro === 'fuera' ? c.en_web === false : c.compra === cuFiltro));
+    const grupos = [['Cueros', cuVis, 'cueros'], ...GRUPOS.filter(([g]) => g !== 'cuero').map(([g, n]) => [n, materiales.filter((m) => m.grupo === g), 'materiales'])].filter(([, xs]) => xs.length);
     $('[data-hay]').innerHTML = (falta ? '<p class="pn-falta"><b>Falta correr en Supabase el SQL del paso 12</b> (12-finanzas-y-taller.sql) para anotar cuánto hay.</p>' : '')
       + '<p class="pn-caja__sub pn-hay__ayuda">Anotá cuánto hay de cada cosa y con cuánto querés que te avise. Se guarda solo.</p>'
-      + grupos.map(([n, xs, t]) => `<div class="pn-hay"><h2>${n}${xs.filter(poco).length ? ` <small>${xs.filter(poco).length} por terminarse</small>` : ''}</h2><div class="pn-hay__l">${xs.map((m) => fila(m, t)).join('')}</div></div>`).join('');
+      + grupos.map(([n, xs, t]) => `<div class="pn-hay"><h2>${n}${xs.filter(poco).length ? ` <small>${xs.filter(poco).length} por terminarse</small>` : ''}</h2>
+        ${t === 'cueros' && !falta13 ? `<div class="pn-tabs pn-tabs--cu" role="tablist">${[['', 'Todos', cueros.length], ['metro', 'Por metro', cuCuenta('metro')], ['retazo', 'Solo retazos', cuCuenta('retazo')], ['sin', 'Sin clasificar', cuCuenta('sin')], ['fuera', 'Fuera de la web', cueros.filter((c) => c.en_web === false).length]].map(([v, l, c]) => `<button type="button" role="tab" aria-selected="${cuFiltro === v}" data-cu-filtro="${v}">${l}<small>${c}</small></button>`).join('')}</div>` : ''}
+        <div class="pn-hay__l">${xs.length ? xs.map((m) => fila(m, t)).join('') : '<p class="pn-ayuda">Ninguno acá todavía.</p>'}</div></div>`).join('');
+    pintarConsumo();
   }
+  $('[data-vista="materiales"]').addEventListener('click', (e) => {
+    const fi = e.target.closest('[data-cu-filtro]'); if (fi) { cuFiltro = fi.dataset.cuFiltro; pintarMat(); return; }
+    const b = e.target.closest('[data-ficha]'); if (b && !falta13) abrirFicha(b.dataset.ficha);
+  });
+  $('[data-consumo]').addEventListener('change', async (e) => {
+    const i = e.target.closest('[data-consumo-id]'); if (!i) return;
+    const x = consumo.find((c) => c.id === i.dataset.consumoId), v = i.value === '' ? null : Math.max(0, Number(i.value));
+    try { await api(`consumo?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify({ [i.name]: v }) }); x[i.name] = v; marcar(i); aviso(`${x.nombre}: guardado.`); pintarMat(); }
+    catch (err) { aviso(errorDe(err), true); }
+  });
   $('[data-compras]').addEventListener('change', (e) => {
     const c = e.target.closest('[data-comprado]'); if (!c) return;
     if (c.checked) comprado[c.dataset.comprado] = 1; else delete comprado[c.dataset.comprado];
@@ -1269,8 +1417,15 @@
     const v = (n) => { const x = $(`[name=${n}]`, fila).value; return x === '' ? null : Math.max(0, Number(x)); };
     const datos = { cantidad: v('cantidad'), minimo: v('minimo') };
     try {
-      await api(`${t}?id=eq.${encodeURIComponent(m.id)}`, { method: 'PATCH', body: JSON.stringify(datos) });
-      Object.assign(m, datos); pintarMat();
+      const dif = (datos.cantidad ?? 0) - (m.cantidad == null ? 0 : Number(m.cantidad));
+      if (!falta13 && e.target.name === 'cantidad' && dif) {
+        const [r] = await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ item: t === 'cueros' ? 'cuero:' + m.id : m.id, cantidad: dif, tipo: 'ajuste', nota: 'Contado en el taller', fecha: hoy() }) });
+        movs.unshift(r); m.cantidad = datos.cantidad;
+      } else {
+        await api(`${t}?id=eq.${encodeURIComponent(m.id)}`, { method: 'PATCH', body: JSON.stringify(falta13 ? datos : { minimo: datos.minimo }) });
+        Object.assign(m, falta13 ? datos : { minimo: datos.minimo });
+      }
+      pintarMat();
       const f2 = $(`[data-hay-fila="${CSS.escape(m.id)}"][data-tabla="${t}"]`); if (f2) marcar(f2);
       aviso(`${m.nombre}: guardado.`);
     } catch (err) { aviso(errorDe(err), true); }
@@ -1365,6 +1520,213 @@
       aviso(mal ? `Se subieron ${cs.length - mal}; ${mal} no se pudieron guardar. Probá de nuevo.` : `Listo: ${cs.length} precios subidos. Ya se ven en la web.`, !!mal);
     });
   });
+
+  /* =========================================================
+     STOCK CON MOVIMIENTOS (paso 13): cada compra suma, cada pedido que pasa al taller resta, los ajustes corrigen.
+     La base actualiza sola lo que hay (un trigger), así que acá solo se anotan los movimientos.
+     ========================================================= */
+  let movs = [], consumo = [], falta13 = false, tallerListo = false;
+  const es404 = (e) => /42P01|does not exist|404|PGRST205|42703/.test(String(e.message || e));
+  async function cargarTaller(forzar) {
+    if (tallerListo && !forzar) return;
+    if (!materiales.length) await cargarStock();
+    const [m, c] = await Promise.all([api('movimientos?select=*&order=fecha.desc,id.desc&limit=5000').catch((e) => { if (es404(e)) return null; throw e; }),
+      api('consumo?select=*&order=orden.asc').catch((e) => { if (es404(e)) return null; throw e; })]);
+    falta13 = m === null || c === null; movs = m || []; consumo = c || []; tallerListo = true;
+  }
+  const esCuero = (k) => String(k).startsWith('cuero:');
+  const cosaDe = (k) => (esCuero(k) ? cueros.find((c) => 'cuero:' + c.id === k) : materiales.find((m) => m.id === k));
+  const nombreDe = (k) => { const x = cosaDe(k); return x ? x.nombre : esCuero(k) ? nombreCuero(k.slice(6)) : lindo(k); };
+  const unidadDe = (k) => { if (esCuero(k)) return 'm²'; const m = cosaDe(k); return !m || m.unidad === 'unidad' ? 'u.' : m.unidad; };
+  const cant = (n) => Number(Number(n).toFixed(3)).toLocaleString('es-UY');
+  const TIPO_MOV = { compra: 'Compra', uso: 'Usado', ajuste: 'Ajuste' };
+  // qué pieza del consumo es cada cosa pedida
+  const PIEZA_C = { Fajas: 'faja', 'Cintos funcionales': 'cinto-funcional', Tarjeteros: 'tarjetero', 'Estuches de lentes': 'porta-lentes', Pulseras: 'pulsera', Collares: 'collar', Llaveros: 'llavero', Portafuegos: 'portafuego' };
+  const PLURAL = { faja: 'fajas', 'cinto-funcional': 'cintos', tarjetero: 'tarjeteros', 'porta-lentes': 'estuches', pulsera: 'pulseras', collar: 'collares', llavero: 'llaveros', portafuego: 'portafuegos' };
+
+  // lo que se usó en los últimos 90 días, por mes
+  const usoMes = (k) => movs.filter((x) => x.item === k && x.tipo === 'uso' && String(x.fecha) >= new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10)).reduce((s, x) => s - Number(x.cantidad), 0) / 3;
+  // para cuántas piezas alcanza un cuero, con lo que lleva cada una
+  function alcanza(c) {
+    if (c.cantidad == null) return '';
+    const hay = Number(c.cantidad), ps = consumo.filter((x) => Number(x.m2) > 0 && ['faja', 'cinto-funcional', 'tarjetero'].includes(x.id));
+    if (!ps.length) return '';
+    return 'Alcanza para ' + lista(ps.map((x) => `${Math.floor(hay / Number(x.m2))} ${Math.floor(hay / Number(x.m2)) === 1 ? x.nombre.toLowerCase() : PLURAL[x.id] || x.nombre.toLowerCase()}`)).replace(/ y ([^y]+)$/, ' o $1');
+  }
+  function dura(x, k) {
+    const u = usoMes(k); if (!u || x.cantidad == null) return '';
+    const sem = Number(x.cantidad) / (u / 4.33);
+    if (sem < 1) return 'Se termina esta semana';
+    if (sem < 9) return `Dura unas ${Math.round(sem)} semana${Math.round(sem) === 1 ? '' : 's'} al ritmo de ahora`;
+    const mes = Math.round(sem / 4.33);
+    return mes > 12 ? 'Dura más de un año al ritmo de ahora' : `Dura unos ${mes} meses al ritmo de ahora`;
+  }
+
+  // lo que lleva un pedido: cueros (según el consumo de cada pieza), hebillas y dijes
+  function lleva(p) {
+    const L = [], sinDato = new Set();
+    (p.items || []).forEach((i) => {
+      if (!i.armado) return;
+      const n = i.cantidad || 1, c = consumo.find((x) => x.id === PIEZA_C[tipoPieza(i)]);
+      cuerosDe(i).forEach((cu, j) => {
+        const m2 = c && Number(j === 0 ? c.m2 : c.m2_segundo || c.m2);
+        if (m2 > 0) L.push({ item: 'cuero:' + cu, cantidad: -m2 * n });
+        else sinDato.add(c ? c.nombre : tipoPieza(i));
+      });
+      const h = hebillaDe(i); if (h && materiales.some((m) => m.id === 'hebilla-' + h)) L.push({ item: 'hebilla-' + h, cantidad: -n });
+      const st = i.armado.st || {}; if (typeof st.dije === 'string' && materiales.some((m) => m.id === 'dije-' + st.dije)) L.push({ item: 'dije-' + st.dije, cantidad: -n });
+    });
+    return { L, sinDato: [...sinDato] };
+  }
+  // al pasar al taller se descuenta lo que lleva (una sola vez por pedido); si se cancela o vuelve a "por confirmar", se devuelve
+  async function descontar(p) {
+    try {
+      await cargarTaller(); if (falta13) return '';
+      const ya = await api(`movimientos?select=id&pedido_id=eq.${p.id}&tipo=eq.uso`);
+      if (ya.length) return '';
+      const { L, sinDato } = lleva(p);
+      if (L.length) {
+        const r = await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(L.map((x) => ({ ...x, tipo: 'uso', pedido_id: p.id, fecha: hoy() }))) });
+        movs.unshift(...r); await cargarStock();
+      }
+      return (L.length ? ' Se descontaron los materiales.' : '') + (sinDato.length ? ` Falta cargar cuánto cuero lleva: ${lista(sinDato)} (en Materiales).` : '');
+    } catch (e) { return ' No se pudieron descontar los materiales: ' + errorDe(e); }
+  }
+  async function devolver(p) {
+    try {
+      await cargarTaller(); if (falta13) return '';
+      const r = await api(`movimientos?pedido_id=eq.${p.id}&tipo=eq.uso`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+      if (!r || !r.length) return '';
+      movs = movs.filter((x) => !(x.pedido_id === p.id && x.tipo === 'uso')); await cargarStock();
+      return ' Los materiales volvieron al stock.';
+    } catch (e) { return ''; }
+  }
+
+  // en el pedido: lo que se usó (lo descontado solo, más lo que se agregue a mano)
+  async function pintarMatPedido(p) {
+    const caja = $('[data-ped-mat]', cuerpo); if (!caja) return;
+    try { await cargarTaller(); } catch (e) { caja.innerHTML = ''; return; }
+    if (falta13) { caja.innerHTML = '<p class="pn-ayuda">Para llevar el stock, falta correr en Supabase el SQL del paso 13.</p>'; return; }
+    const us = movs.filter((x) => x.pedido_id === p.id && x.tipo === 'uso');
+    const opciones = [...cueros.map((c) => ['cuero:' + c.id, c.nombre + ' (m²)']), ...materiales.filter((m) => m.grupo !== 'cuero').map((m) => [m.id, m.nombre])];
+    caja.innerHTML = `${us.length ? `<ul class="pn-pagos">${us.map((x) => `<li><span class="pn-pagos__n">Usado</span><span>${esc(nombreDe(x.item))}</span><b>${cant(-x.cantidad)} ${unidadDe(x.item)}</b><button type="button" class="pn-mat__x" data-mov-quitar="${x.id}" aria-label="Quitar">×</button></li>`).join('')}</ul>`
+      : `<p class="pn-ayuda">${etapa(p.estado) >= 1 ? 'No se descontó nada todavía.' : 'Se descuenta solo cuando pasa al taller.'}${p.items.some((i) => i.armado) ? '' : ' Este pedido no viene del armador: anotá a mano lo que lleva.'}</p>`}
+      <div class="pn-pago-nuevo pn-pago-nuevo--mat">
+        <label>Material <select data-mov-item>${opciones.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></label>
+        <label>Cantidad <input type="number" min="0" step="any" inputmode="decimal" data-mov-cant></label>
+        <button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-mov-mas>Anotar</button>
+      </div>`;
+    caja.onclick = async (e) => {
+      const q = e.target.closest('[data-mov-quitar]');
+      try {
+        if (q) { await api(`movimientos?id=eq.${q.dataset.movQuitar}`, { method: 'DELETE' }); movs = movs.filter((x) => x.id !== +q.dataset.movQuitar); }
+        else if (e.target.closest('[data-mov-mas]')) {
+          const c = Number($('[data-mov-cant]', caja).value); if (!(c > 0)) { aviso('Escribí cuánto se usó.', true); return; }
+          const [r] = await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ item: $('[data-mov-item]', caja).value, cantidad: -c, tipo: 'uso', pedido_id: p.id, fecha: hoy() }) });
+          movs.unshift(r);
+        } else return;
+        await cargarStock(); pintarMatPedido(p); aviso('Stock actualizado.');
+      } catch (err) { aviso(errorDe(err), true); }
+    };
+  }
+
+  // ficha de un cuero o un material: cómo se consigue, cuánto hay, para cuánto alcanza y todos sus movimientos
+  function abrirFicha(k) {
+    const x = cosaDe(k); if (!x) return;
+    const cu = esCuero(k), u = unidadDe(k), ms = movs.filter((m) => m.item === k);
+    const um = usoMes(k), grupos = materiales.filter((m) => m.grupo === 'cuero');
+    abrirHoja(`
+      <p class="pn-hoja__cod">${cu ? 'Cuero' : catNombreMat(x.grupo)}</p>
+      <h2 id="hoja-t">${esc(x.nombre)}</h2>
+      ${cu ? `<div class="pn-ficha__foto" style="background-image:url(img/cuero-${esc(x.id)}-sm.jpg)"></div>` : ''}
+      <div class="pn-ficha__cifras">
+        <div><b>${x.cantidad != null ? cant(x.cantidad) + ' ' + u : '—'}</b><span>Hay</span></div>
+        <div><b>${um ? cant(um) + ' ' + u : '—'}</b><span>Se usa por mes</span></div>
+        <div><b>${x.minimo != null ? cant(x.minimo) + ' ' + u : '—'}</b><span>Avisa con</span></div>
+      </div>
+      ${cu && alcanza(x) ? `<p class="pn-ficha__alc">${esc(alcanza(x))}.${dura(x, k) ? ' ' + esc(dura(x, k)) + '.' : ''}</p>` : dura(x, k) ? `<p class="pn-ficha__alc">${esc(dura(x, k))}.</p>` : ''}
+      <form data-form-ficha>
+        ${cu ? `<div class="pn-bloque">
+          <h3 class="pn-bloque__t">Cómo se consigue</h3>
+          <div class="pn-seg" role="radiogroup">${[['', 'Sin clasificar'], ['metro', 'Por metro'], ['retazo', 'Solo retazos']].map(([v, n]) => `<label><input type="radio" name="compra" value="${v}" ${(x.compra || '') === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+          <p class="pn-ayuda">Los que se consiguen por metro van en «Armá el tuyo». Los retazos, para piezas únicas de la tienda.</p>
+          <div class="pn-campos" style="margin-top:14px">
+            <label class="pn-check pn-ancho"><input type="checkbox" name="en_web" ${x.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label>
+            <label>Dónde se compra <input name="proveedor" maxlength="80" value="${esc(x.proveedor || '')}" placeholder="Ej.: Casa Greco"></label>
+            <label>Grupo de precio <select name="grupo"><option value="">Sin definir</option>${grupos.map((m) => `<option value="${esc(m.id)}" ${m.id === x.grupo ? 'selected' : ''}>${esc(m.nombre)} · ${money(m.costo)}/m²</option>`).join('')}</select></label>
+            <label class="pn-ancho">Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: en Greco lo tienen solo en negro y suela"></label>
+          </div>
+        </div>` : ''}
+        <div class="pn-bloque">
+          <h3 class="pn-bloque__t">Anotar un movimiento</h3>
+          <div class="pn-pago-nuevo pn-pago-nuevo--mov">
+            <label>Qué <select name="mtipo"><option value="compra">Compré</option><option value="ajuste-mas">Apareció de más</option><option value="ajuste-menos">Hay de menos</option><option value="uso">Lo usé</option></select></label>
+            <label>Cuánto (${u}) <input name="mcant" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label>Nota <input name="mnota" maxlength="200" placeholder="Opcional"></label>
+            <button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-mov-anotar>Anotar</button>
+          </div>
+          <p class="pn-ayuda">Las compras que cargás en Finanzas ya suman solas. Lo de los pedidos se descuenta solo al pasar al taller.</p>
+        </div>
+        <div class="pn-bloque">
+          <h3 class="pn-bloque__t">Movimientos</h3>
+          ${ms.length ? `<ul class="pn-movs">${ms.slice(0, 60).map((m) => `<li><span class="pn-movs__t pn-movs__t--${m.tipo}">${TIPO_MOV[m.tipo]}</span><span>${fecha(m.fecha)}${m.pedido_id ? ` · <button class="pn-link" type="button" data-abrir-ped="${m.pedido_id}">${codigo(m.pedido_id)}</button>` : ''}${m.gasto_id ? ' · con su gasto' : ''}${m.nota ? ' · ' + esc(m.nota) : ''}</span><b class="${m.cantidad < 0 ? 'es-menos' : 'es-mas'}">${m.cantidad > 0 ? '+' : '−'}${cant(Math.abs(m.cantidad))} ${u}</b><button type="button" class="pn-mat__x" data-ficha-quitar="${m.id}" aria-label="Borrar movimiento">×</button></li>`).join('')}</ul>`
+            : '<p class="pn-ayuda">Todavía no hay movimientos.</p>'}
+        </div>
+        ${cu ? '<div class="pn-pie"><button class="pn-btn" type="submit">Guardar la ficha</button></div>' : ''}
+      </form>`);
+    const f = $('[data-form-ficha]', cuerpo);
+    if (cu) {
+      // los retazos no van al armador: al elegir «Solo retazos» se apaga solo (se puede volver a prender)
+      f.addEventListener('change', (e) => { if (e.target.name === 'compra') f.en_web.checked = e.target.value !== 'retazo'; });
+      f.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const datos = { compra: f.compra.value || null, en_web: f.en_web.checked, proveedor: f.proveedor.value.trim() || null, grupo: f.grupo.value || null, nota: f.nota.value.trim() || null };
+        try {
+          await api(`cueros?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify(datos) });
+          Object.assign(x, datos); pintarMat(); abrirFicha(k);
+          aviso(`${x.nombre}: guardado.${x.en_web ? '' : ' Ya no aparece en «Armá el tuyo».'}`);
+        } catch (err) { aviso(errorDe(err), true); }
+      });
+    }
+    cuerpo.onclick = async (e) => {
+      const ped = e.target.closest('[data-abrir-ped]'); if (ped) { if (!pedidos.length) await traerPedidos(); abrir(+ped.dataset.abrirPed); return; }
+      const q = e.target.closest('[data-ficha-quitar]');
+      const an = e.target.closest('[data-mov-anotar]');
+      if (!q && !an) return;
+      try {
+        if (q) {
+          if (!confirm('¿Borrar este movimiento? Lo que hay se corrige solo.')) return;
+          await api(`movimientos?id=eq.${q.dataset.fichaQuitar}`, { method: 'DELETE' }); movs = movs.filter((m) => m.id !== +q.dataset.fichaQuitar);
+        } else {
+          const c = Number(f.mcant.value); if (!(c > 0)) { aviso('Escribí cuánto.', true); f.mcant.focus(); return; }
+          const t = f.mtipo.value, signo = t === 'compra' || t === 'ajuste-mas' ? 1 : -1;
+          const [r] = await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ item: k, cantidad: signo * c, tipo: t.startsWith('ajuste') ? 'ajuste' : t, nota: f.mnota.value.trim() || null, fecha: hoy() }) });
+          movs.unshift(r);
+        }
+        await cargarStock(); pintarMat(); quieto = true; abrirFicha(k); aviso('Stock actualizado.');
+      } catch (err) { aviso(errorDe(err), true); }
+    };
+  }
+  const catNombreMat = (g) => ({ hebilla: 'Hebilla', herraje: 'Herraje', dije: 'Dije', otro: 'Material' }[g] || 'Material');
+
+  // cuánto cuero lleva cada pieza (lo completa Julia; sin esto, los cueros no se descuentan solos)
+  function pintarConsumo() {
+    const caja = $('[data-consumo]'); if (!caja) return;
+    if (falta13) { caja.innerHTML = ''; caja.hidden = true; return; }
+    caja.hidden = false;
+    const faltan_ = consumo.filter((x) => !(Number(x.m2) > 0)).length;
+    caja.innerHTML = `<div class="pn-caja__t"><h2>Cuánto cuero lleva cada pieza</h2></div>
+      <p class="pn-caja__sub">En m². Con esto se descuenta solo al pasar un pedido al taller, y se calcula para cuántas piezas alcanza cada cuero.${faltan_ ? ` <span class="pn-sin">Faltan ${faltan_}.</span>` : ''}</p>
+      <div class="pn-consumo"><span></span><small>Cuero principal</small><small>Segundo cuero</small>
+      ${consumo.map((x) => `<span class="pn-consumo__n">${esc(x.nombre)}</span>
+        <input data-consumo-id="${esc(x.id)}" name="m2" type="number" min="0" step="any" inputmode="decimal" value="${x.m2 ?? ''}" placeholder="m²" aria-label="${esc(x.nombre)}: cuero principal">
+        <input data-consumo-id="${esc(x.id)}" name="m2_segundo" type="number" min="0" step="any" inputmode="decimal" value="${x.m2_segundo ?? ''}" placeholder="m²" aria-label="${esc(x.nombre)}: segundo cuero">`).join('')}</div>`;
+  }
+
+  // compras: el gasto también suma al stock (una sola carga)
+  const opcionesStock = (sel) => `<optgroup label="Cueros (m²)">${cueros.map((c) => `<option value="cuero:${esc(c.id)}" ${'cuero:' + c.id === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>`
+    + GRUPOS.filter(([g]) => g !== 'cuero').map(([g, n]) => `<optgroup label="${n}">${materiales.filter((m) => m.grupo === g).map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</optgroup>`).join('');
+  const filaCompra = (x = { item: '', cantidad: '' }) => `<div class="pn-mat" data-compra-fila><select aria-label="Qué">${opcionesStock(x.item)}</select><input type="number" min="0" step="any" inputmode="decimal" value="${x.cantidad}" aria-label="Cuánto"><span class="pn-mat__sub" data-compra-u></span><button type="button" class="pn-mat__x" data-compra-quitar aria-label="Quitar">×</button></div>`;
 
   /* ---------------- secciones (se recuerda en la dirección: #tienda, #precios) ---------------- */
   async function ir(v) {

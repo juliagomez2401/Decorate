@@ -57,6 +57,17 @@
     })
     .catch(function () { /* quedan los de js/datos.js */ });
 
+  // cueros que no se ofrecen en «Armá el tuyo» (se apagan desde el panel, en Materiales)
+  var cueros = traer('cueros?select=id&en_web=eq.false')
+    .then(function (rows) {
+      var D = window.DT;
+      if (!D || !Array.isArray(rows) || !rows.length || !Array.isArray(D.cueros)) return;
+      var fuera = rows.map(function (r) { return r.id; });
+      var quedan = D.cueros.filter(function (c) { return fuera.indexOf(c.id) < 0; });
+      if (quedan.length) D.cueros = quedan;   // nunca se deja el armador sin cueros
+    })
+    .catch(function () { /* sin el paso 13 todavía: se ofrecen todos */ });
+
   // a lo sumo 3 segundos de espera; después sigue con la copia
-  window.DT_STOCK_LISTO = Promise.race([Promise.all([stock, precios]), new Promise(function (ok) { setTimeout(ok, 3000); })]);
+  window.DT_STOCK_LISTO = Promise.race([Promise.all([stock, precios, cueros]), new Promise(function (ok) { setTimeout(ok, 3000); })]);
 })();

@@ -623,7 +623,7 @@ body.sin-scroll .pn-aviso { left: 50%; bottom: calc(90px + env(safe-area-inset-b
 .pn-mov__v { font-family: var(--serif); font-size: 17px; white-space: nowrap; }
 .pn-mov__v--mas { color: var(--verde); }
 .pn-mov__v--mas::before { content: "+ "; }
-[data-fin-entradas] .pn-mov { grid-template-columns: minmax(0, 1fr) auto; }
+[data-fin-entradas] .pn-mov, .pn-plata .pn-mov { grid-template-columns: minmax(0, 1fr) auto; }
 
 /* gasto: la foto del ticket */
 .pn-ticket__foto { max-height: 340px; overflow: hidden; background: var(--hueco); display: grid; place-items: center; }
@@ -655,7 +655,7 @@ body.sin-scroll .pn-aviso { left: 50%; bottom: calc(90px + env(safe-area-inset-b
 
 /* materiales: lista de compras y lo que hay */
 .pn-mt { display: grid; gap: 30px; }
-@media (min-width: 1100px) { .pn-mt { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 40px; align-items: start; } .pn-compras { position: sticky; top: 30px; } }
+@media (min-width: 1100px) { .pn-mt { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 40px; align-items: start; } }
 .pn-compras__l { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--linea); }
 .pn-compra { display: grid; grid-template-columns: 20px 1fr; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--linea); font-weight: 400; letter-spacing: 0; color: var(--tinta); cursor: pointer; }
 .pn-compra input { width: 18px; min-height: 18px; height: 18px; margin-top: 2px; accent-color: var(--tabaco); }
@@ -697,3 +697,62 @@ body.sin-scroll .pn-aviso { left: 50%; bottom: calc(90px + env(safe-area-inset-b
 @media (max-width: 699px) { .pn-top__acc .pn-mes { flex: 1 1 100%; } }
 .pn-ag-nada { margin: 0; padding: 14px; font-size: 13.5px; color: var(--tenue); border: 1px dashed var(--linea-f); }
 @media (min-width: 900px) { .pn-ag-nada { display: none; } }
+
+/* =========================================================
+   Paso 13: ficha de cada cuero, movimientos, consumo y plata del negocio
+   ========================================================= */
+.pn-mt__izq { display: grid; gap: 16px; align-content: start; }
+.pn-hay__n { display: grid; gap: 2px; text-align: left; }
+.pn-hay__n:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--linea-f); }
+.pn-hay__tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.pn-hay__tags i { font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; padding: 1px 6px; background: var(--fondo); color: var(--suave); }
+.pn-hay__tags i.es-metro { background: rgba(79, 107, 58, .1); color: var(--verde); }
+.pn-hay__tags i.es-retazo { background: rgba(216, 180, 131, .25); color: var(--caoba); }
+.pn-hay__tags i.es-sin { background: transparent; border: 1px dashed var(--linea-f); color: var(--tenue); }
+.pn-hay__tags i.es-fuera { background: var(--tabaco); color: var(--crema-luz); }
+.pn-hay__n small.pn-hay__info { color: var(--tenue); font-weight: 400; }
+.pn-hay__f.es-fuera .pn-cuero__img { opacity: .5; }
+.pn-tabs--cu { margin: 8px 0 0; border-bottom: 0; gap: 18px; }
+.pn-tabs--cu button { padding: 6px 0 8px; font-size: 12.5px; }
+
+.pn-consumo { display: grid; grid-template-columns: minmax(0, 1fr) 78px 78px; gap: 6px 8px; align-items: center; }
+.pn-consumo small { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; color: var(--tenue); text-align: center; }
+.pn-consumo__n { font-size: 14px; }
+.pn-consumo input { min-height: 36px; padding: 4px 8px; text-align: right; font-size: 14px; }
+.pn-consumo input.guardado { animation: pn-ok 1.2s ease; }
+
+.pn-ficha__foto { height: 120px; margin-top: 16px; background: var(--hueco) center / cover; }
+.pn-ficha__cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+.pn-ficha__cifras div { display: grid; gap: 2px; padding: 12px; background: var(--fondo); }
+.pn-ficha__cifras b { font-family: var(--serif); font-size: 22px; font-weight: 400; }
+.pn-ficha__cifras span { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
+.pn-ficha__alc { margin: 12px 0 0; font-size: 14px; color: var(--tinta); }
+.pn-movs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--linea); }
+.pn-movs li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto 28px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--linea); font-size: 13.5px; color: var(--suave); }
+.pn-movs__t { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.pn-movs__t--compra { color: var(--verde); }
+.pn-movs__t--uso { color: var(--caoba); }
+.pn-movs li b { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.pn-movs li b.es-mas { color: var(--verde); }
+.pn-movs li b.es-menos { color: var(--tinta); }
+@media (min-width: 760px) { .pn-pago-nuevo--mov { grid-template-columns: minmax(140px, 1fr) 110px minmax(0, 1fr) auto; } .pn-pago-nuevo--mat { grid-template-columns: minmax(0, 1fr) 110px auto; } }
+.pn-pago-nuevo--mat label:first-child, .pn-pago-nuevo--mov label:nth-child(3) { grid-column: auto; }
+@media (max-width: 759px) { .pn-pago-nuevo--mat label:first-child { grid-column: 1 / -1; } }
+
+/* plata del negocio */
+.pn-plata { margin-bottom: 16px; }
+.pn-plata__in { display: grid; gap: 20px; }
+@media (min-width: 900px) { .pn-plata__in { grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 40px; } }
+.pn-cuenta > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--linea); font-size: 14px; color: var(--suave); }
+.pn-cuenta b { font-variant-numeric: tabular-nums; color: var(--tinta); font-weight: 500; }
+.pn-cuenta .pn-cuenta__total { border-bottom: 0; border-top: 1px solid var(--tabaco); margin-top: 2px; padding-top: 10px; }
+.pn-cuenta__total span { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--tinta); }
+.pn-cuenta__total b { font-family: var(--serif); font-size: 26px; font-weight: 400; }
+.pn-cuenta__total.es-neg b { color: var(--rojo); }
+.pn-quien { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pn-quien div { display: grid; padding: 8px 12px; background: var(--fondo); font-size: 13px; color: var(--suave); }
+.pn-quien b { font-size: 14px; color: var(--tinta); }
+.pn-top__fecha .pn-link { font-size: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+[data-compra-fila].pn-mat { grid-template-columns: minmax(0, 1fr) 90px 28px 28px; }
+[data-compra-fila] .pn-mat__sub { text-align: left; }
+@media (max-width: 560px) { [data-form-ficha] .pn-campos { grid-template-columns: 1fr; } }

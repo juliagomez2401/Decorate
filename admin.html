@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/admin.css?v=13">
+  <link rel="stylesheet" href="css/admin.css?v=14">
 </head>
 <body data-seccion="cargando">
   <!-- celular: barra de arriba con el logo -->
@@ -109,7 +109,7 @@
     <!-- finanzas: lo que entra (pagos de los pedidos) y lo que sale (gastos con su ticket) -->
     <section class="pn-sec" data-vista="finanzas" hidden>
       <header class="pn-top">
-        <div class="pn-top__t"><p class="pn-top__fecha">Lo que entra y lo que sale</p><h1>Finanzas</h1></div>
+        <div class="pn-top__t"><p class="pn-top__fecha" data-fin-desde>Lo que entra y lo que sale</p><h1>Finanzas</h1></div>
         <div class="pn-top__acc">
           <select class="pn-mes" data-fin-mes aria-label="Mes"></select>
           <button class="pn-btn" type="button" data-gasto-nuevo>Cargar gasto</button>
@@ -120,6 +120,7 @@
         <div class="pn-caja"><div class="pn-caja__t"><h2>Mes a mes</h2><div class="pn-ley" data-fin-ley></div></div><div data-fin-meses></div></div>
         <div class="pn-caja"><div class="pn-caja__t"><h2>En qué se gastó</h2></div><div data-fin-cats></div></div>
       </div>
+      <div class="pn-caja pn-plata" data-fin-caja></div>
       <div class="pn-dos pn-dos--listas">
         <div><div class="pn-lista__t"><h2>Gastos</h2><span data-fin-ng></span></div><div data-fin-gastos></div></div>
         <div><div class="pn-lista__t"><h2>Lo que entró</h2><span data-fin-ne></span></div><div data-fin-entradas></div></div>
@@ -158,7 +159,10 @@
         <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-compras-copiar>Copiar la lista</button></div>
       </header>
       <div class="pn-mt">
-        <div class="pn-caja pn-compras" data-compras></div>
+        <div class="pn-mt__izq">
+          <div class="pn-caja pn-compras" data-compras></div>
+          <div class="pn-caja" data-consumo hidden></div>
+        </div>
         <div data-hay></div>
       </div>
     </section>
@@ -213,6 +217,6 @@
 
   <div class="pn-aviso" data-aviso role="status" aria-live="polite"></div>
 
-  <script src="js/admin.js?v=14"></script>
+  <script src="js/admin.js?v=15"></script>
 </body>
 </html>
