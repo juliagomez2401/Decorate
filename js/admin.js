@@ -1366,18 +1366,57 @@
     const veces = contarPor(pedidos.filter((p) => p.estado !== 'cancelado'), (p) => ({ k: clave(p), n: p.nombre }));
     const repiten = veces.filter((x) => x.c > 1).length;
     const canc = pedidos.filter((p) => p.estado === 'cancelado' && String(p.creado) >= desde).length;
-    $('[data-vt-cifras]').innerHTML = cifra(ps.length, 'Pedidos', canc ? `Y ${canc} cancelado${canc > 1 ? 's' : ''}` : 'Sin contar cancelados', 'oscura')
-      + cifra(vendido, 'Vendido', 'Precio acordado, o el de la web', '', true)
-      + cifra(ps.length ? Math.round(vendido / ps.length) : 0, 'Por pedido', 'Lo que gasta cada cliente, en promedio', '', true)
+    // contra el período anterior del mismo largo (los 3 meses anteriores, etc.)
+    const NOMBRE_PER = { 30: 'los 30 días anteriores', 90: 'los 3 meses anteriores', 365: 'el año anterior' };
+    const antes = vtPer ? pedidos.filter((p) => p.estado !== 'cancelado' && String(p.creado) >= new Date(Date.now() - 2 * vtPer * 864e5).toISOString() && String(p.creado) < desde) : [];
+    const vendAntes = antes.reduce((s, p) => s + precioDe(p), 0);
+    const comparar = (ahora, prev, otro) => {
+      if (!vtPer) return otro;
+      if (!prev) return ahora ? `Nada para comparar con ${NOMBRE_PER[vtPer]}` : otro;
+      const d = Math.round((ahora - prev) / prev * 100);
+      return d === 0 ? `Igual que ${NOMBRE_PER[vtPer]}` : `${Math.abs(d)}% ${d > 0 ? 'más' : 'menos'} que ${NOMBRE_PER[vtPer]}`;
+    };
+    const subida = (ahora, prev) => (vtPer && prev ? (ahora > prev ? ' pn-cifra__s--sube' : ahora < prev ? ' pn-cifra__s--baja' : '') : '');
+    const conClase = (html, cl) => (cl ? html.replace('class="pn-cifra__s"', `class="pn-cifra__s${cl}"`) : html);
+    $('[data-vt-cifras]').innerHTML = conClase(cifra(ps.length, 'Pedidos', comparar(ps.length, antes.length, canc ? `Y ${canc} cancelado${canc > 1 ? 's' : ''}` : 'Sin contar cancelados'), 'oscura'), subida(ps.length, antes.length))
+      + conClase(cifra(vendido, 'Vendido', comparar(vendido, vendAntes, 'Precio acordado, o el de la web'), '', true), subida(vendido, vendAntes))
+      + conClase(cifra(ps.length ? Math.round(vendido / ps.length) : 0, 'Por pedido', comparar(ps.length ? vendido / ps.length : 0, antes.length ? vendAntes / antes.length : 0, 'Lo que gasta cada cliente, en promedio'), '', true), subida(ps.length ? vendido / ps.length : 0, antes.length ? vendAntes / antes.length : 0))
       + cifra(repiten, 'Vuelven a comprar', `De ${veces.length} clientes en total`);
     const items = ps.flatMap((p) => (p.items || []).map((i) => ({ ...i, p })));
     const ORIG = { web: 'La web', whatsapp: 'WhatsApp', instagram: 'Instagram', 'en persona': 'En persona', otro: 'Otro' };
-    const caja = (t, sub, filas, dinero) => `<div class="pn-caja"><div class="pn-caja__t"><h2>${t}</h2></div>${sub ? `<p class="pn-caja__sub">${sub}</p>` : ''}${filas.length
-      ? `<div class="pn-rank">${filas.slice(0, 8).map((x) => `<div class="pn-rank__f"><span class="pn-rank__n">${esc(x.n)}</span><span class="pn-rank__b"><i style="width:${x.c / filas[0].c * 100}%"></i></span><span class="pn-rank__v">${x.c}${dinero && x.v ? `<small>${money(x.v)}</small>` : ''}</span></div>`).join('')}</div>`
-      : '<p class="pn-vacio pn-vacio--chico">Todavía no hay datos en este período.</p>'}</div>`;
+    const caja = (t, sub, filas, dinero, nota) => { const tope = Math.max(1, ...filas.map((x) => x.c)); return `<div class="pn-caja"><div class="pn-caja__t"><h2>${t}</h2></div>${sub ? `<p class="pn-caja__sub">${sub}</p>` : ''}${filas.some((x) => x.c)
+      ? `<div class="pn-rank">${filas.slice(0, 8).map((x) => `<div class="pn-rank__f${x.c === tope && filas.length > 2 ? ' es-top' : ''}"><span class="pn-rank__n">${esc(x.n)}</span><span class="pn-rank__b"><i style="width:${x.c / tope * 100}%"></i></span><span class="pn-rank__v">${x.c}${dinero && x.v ? `<small>${money(x.v)}</small>` : ''}</span></div>`).join('')}</div>${nota ? `<p class="pn-rank__nota">${nota}</p>` : ''}`
+      : '<p class="pn-vacio pn-vacio--chico">Todavía no hay datos en este período.</p>'}</div>`; };
+
+    // cuándo entran: solo los de la web (los cargados a mano tienen la hora en que se cargaron), en hora de Uruguay
+    const HORA = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Montevideo', weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+    const web = ps.filter((p) => p.origen === 'web').map((p) => { const pt = Object.fromEntries(HORA.formatToParts(new Date(p.creado)).map((x) => [x.type, x.value])); return { d: pt.weekday, h: +pt.hour }; });
+    const DIAS = [['Mon', 'Lunes'], ['Tue', 'Martes'], ['Wed', 'Miércoles'], ['Thu', 'Jueves'], ['Fri', 'Viernes'], ['Sat', 'Sábado'], ['Sun', 'Domingo']];
+    const FRANJAS = [['Mañana (6 a 12)', 6, 12], ['Tarde (12 a 19)', 12, 19], ['Noche (19 a 24)', 19, 24], ['Madrugada (0 a 6)', 0, 6]];
+    const porDia = DIAS.map(([k, n]) => ({ n, c: web.filter((x) => x.d === k).length }));
+    const porFranja = FRANJAS.map(([n, a, z]) => ({ n, c: web.filter((x) => x.h >= a && x.h < z).length }));
+    const mejor = (xs) => { const t = Math.max(...xs.map((x) => x.c)); const m = xs.filter((x) => x.c === t && t > 0); return m.length === 1 ? m[0].n : ''; };
+    const mDia = mejor(porDia), mFr = mejor(porFranja);
+    const fraseCuando = web.length < 5 ? `Con ${web.length} pedido${web.length === 1 ? '' : 's'} de la web todavía es poco para sacar conclusiones.`
+      : mDia || mFr ? `Entran más ${mDia ? 'los ' + ({ Sábado: 'sábados', Domingo: 'domingos' }[mDia] || mDia.toLowerCase()) : ''}${mDia && mFr ? ', ' : ''}${mFr ? 'de ' + mFr.split(' (')[0].toLowerCase() : ''}: un buen momento para publicar o tener anuncios activos.` : '';
+
+    // talles y medidas de los cintos armados; uno o dos colores; las combinaciones de dos colores
+    const armados = items.filter((i) => i.armado && i.armado.st);
+    const cintos = armados.filter((i) => i.armado.p === 'cinto');
+    const talles = contarPor(cintos, (i) => { const st = i.armado.st;
+      if (st.tipo === 'funcional') { const m = parseInt(st.medida, 10); return m ? { k: 'f' + Math.round(m / 5) * 5, n: `Funcional, ${Math.round(m / 5) * 5} cm` } : { k: 'fx', n: 'Funcional, no sabe la medida' }; }
+      const t = parseInt(st.talle, 10); return t ? { k: 't' + t, n: `Faja, talle ${t}` } : { k: 'tx', n: 'Faja, no sabe el talle' }; });
+    const colores = contarPor(armados, (i) => (cuerosDe(i).length > 1 ? { k: 'dos', n: 'Dos colores' } : cuerosDe(i).length ? { k: 'uno', n: 'Un solo color' } : null));
+    const combos = contarPor(armados.filter((i) => cuerosDe(i).length > 1), (i) => { const [a, b] = cuerosDe(i); const par = [a, b].sort(); return { k: par.join('+'), n: `${nombreCuero(par[0])} y ${nombreCuero(par[1]).toLowerCase()}` }; });
+
     $('[data-vt-rankings]').innerHTML = caja('De dónde llegan', 'Pedidos y lo vendido por cada lado.', contarPor(ps, (p) => ({ k: p.origen, n: ORIG[p.origen] || p.origen, v: precioDe(p) })), true)
       + caja('Qué piezas', 'Cuántas se pidieron de cada una.', contarPor(items, (i) => ({ k: tipoPieza(i), n: tipoPieza(i), c: i.cantidad || 1 })), false)
+      + caja('Qué días entran', 'Pedidos de la web, por día de la semana.', porDia, false, fraseCuando)
+      + caja('A qué hora', 'Pedidos de la web, en hora de Uruguay.', porFranja, false)
       + caja('Qué cueros', 'Los que eligen en «Armá el tuyo».', contarPor(items, (i) => cuerosDe(i).map((c) => ({ k: c, n: nombreCuero(c) }))), false)
+      + caja('Uno o dos colores', 'En todas las piezas armadas.', colores, false)
+      + caja('Combinaciones', 'Los dos cueros que más se piden juntos.', combos, false)
+      + caja('Talles y medidas', 'De los cintos y fajas armados: para tener cuero y hebillas listos.', talles, false)
       + caja('Qué hebillas', 'En los cintos y fajas armados.', contarPor(items, (i) => (hebillaDe(i) ? { k: hebillaDe(i), n: nombreHebilla(hebillaDe(i)) } : null)), false);
     if (animar) { contar($('[data-vt-cifras]')); animar = false; }
   }
