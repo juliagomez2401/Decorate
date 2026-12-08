@@ -1079,7 +1079,7 @@
     $('[data-fin-mes]').innerHTML = meses.map((m) => `<option value="${m}" ${m === finMes ? 'selected' : ''}>${nombreMes(m)}</option>`).join('');
     const entMes = ent.filter(del(finMes)), gasMes = gas.filter(del(finMes));
     const entro = entMes.reduce((s, x) => s + x.monto, 0), gasto = gasMes.reduce((s, g) => s + g.monto, 0);
-    const porCobrar = pedidos.filter(activo).filter(debe).reduce((s, p) => s + p.precio_final - cobradoDe(p), 0);
+    const porCobrar = pedidos.filter(activo).filter(debe).reduce((s, p) => s + precioFijo(p) - cobradoDe(p), 0);
     $('[data-fin-cifras]').innerHTML = cifra(entro, 'Entró', `${entMes.length} ${entMes.length === 1 ? 'pago' : 'pagos'} de pedidos`, '', true)
       + cifra(gasto, 'Se gastó', `${gasMes.length} ${gasMes.length === 1 ? 'gasto' : 'gastos'}`, '', true)
       + cifra(entro - gasto, 'Quedó', entro - gasto < 0 ? 'Se gastó más de lo que entró' : 'Lo que entró menos lo gastado', entro - gasto < 0 ? 'alerta' : 'oscura', true)
