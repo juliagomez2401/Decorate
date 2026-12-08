@@ -606,7 +606,8 @@
   if (co) {
     const itemsBox = $('[data-co-items]', co);
     const formBox = $('[data-co-form]', co);
-    const st = { nombre: '', telefono: '', pago: '', nota: '' };
+    const st = { nombre: '', email: '', telefono: '', pago: '', nota: '' };
+    const mailOk = (m) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m.trim());
     const PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia bancaria' };
 
     const orderCode = () => {
@@ -618,7 +619,7 @@
     function msg(code) {
       const t = Cart.total();
       const link = (id) => new URL(`producto.html?id=${id}`, location.href).href;
-      const lines = [`*Pedido ${code}*`, `Nombre: ${st.nombre.trim()}`, `Celular: ${st.telefono.trim()}`, `Pago: ${PAGO[st.pago]}`, ''];
+      const lines = [`*Pedido ${code}*`, `Nombre: ${st.nombre.trim()}`, `Celular: ${st.telefono.trim()}`, `Mail: ${st.email.trim()}`, `Pago: ${PAGO[st.pago]}`, ''];
       Cart.items.forEach((it, i) => {
         const precio = range(it.min * it.qty, it.max * it.qty);
         if (it.kind === 'stock') {
@@ -668,6 +669,7 @@
     formBox.innerHTML = `
       <h2 class="co__h">Tus datos</h2>
       <div class="field"><label for="c-nombre">Nombre</label><input id="c-nombre" data-f="nombre" autocomplete="name" required><p class="field__err" data-err="nombre"></p></div>
+      <div class="field"><label for="c-mail">Mail</label><input id="c-mail" data-f="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="tu@mail.com" required><p class="field__err" data-err="email"></p></div>
       <div class="field"><label for="c-tel">Celular (te escribimos por WhatsApp)</label><input id="c-tel" data-f="telefono" type="tel" inputmode="tel" autocomplete="tel" placeholder="09X XXX XXX" required><p class="field__err" data-err="telefono"></p></div>
       <fieldset class="field co__pay"><legend>¿Cómo pagás?</legend>
         <div class="co__opts">
@@ -715,7 +717,7 @@
         }
         const t = Cart.total(), segui = DTNube.codigoSeguimiento();
         const code = await DTNube.crearPedido({
-          nombre: st.nombre.trim(), telefono: st.telefono.trim(), pago: st.pago, comentarios: st.nota.trim(),
+          nombre: st.nombre.trim(), email: st.email.trim().toLowerCase(), telefono: st.telefono.trim(), pago: st.pago, comentarios: st.nota.trim(),
           items, total_min: t.min, total_max: t.max, seguimiento: segui,
         });
         // el link solo se muestra si la base ya guarda el seguimiento (paso 11 de Supabase)
@@ -755,10 +757,12 @@
       if (e.target.closest('[data-co-send]')) {
         const errs = {};
         if (!st.nombre.trim()) errs.nombre = 'Contanos tu nombre.';
+        if (!mailOk(st.email)) errs.email = st.email.trim() ? 'Revisá el mail: parece que le falta algo.' : 'Dejanos tu mail.';
         if (!st.pago) errs.pago = 'Elegí cómo pagás.';
         if (st.telefono.replace(/\D/g, '').length < 8) errs.telefono = 'Dejanos un celular para escribirte.';
         Object.entries(errs).forEach(([k, v]) => { $(`[data-err="${k}"]`, co).textContent = v; });
         if (errs.nombre) $('#c-nombre').setAttribute('aria-invalid', 'true');
+        if (errs.email) $('#c-mail').setAttribute('aria-invalid', 'true');
         if (errs.telefono) $('#c-tel').setAttribute('aria-invalid', 'true');
         if (Object.keys(errs).length) { S.scrollToEl(formBox, -100); return; }
         enviar(e.target.closest('[data-co-send]'));

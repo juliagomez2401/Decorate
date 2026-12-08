@@ -520,7 +520,7 @@
       <div class="pn-ped__cab">
         <p class="pn-hoja__cod">${codigo(p.id)} · entró ${fecha(p.creado, true)}${p.origen !== 'web' ? ' · por ' + esc(p.origen) : ''}</p>
         <h2 id="hoja-t">${esc(p.nombre)}</h2>
-        <p class="pn-ped__datos"><span>${p.telefono ? esc(p.telefono) : 'Sin teléfono'}</span><span>Paga con ${esc(p.pago)}</span>${segui ? `<span><a class="pn-link" href="${esc(segui)}" target="_blank" rel="noopener">Su seguimiento</a> · <button class="pn-link" type="button" data-copiar="${esc(segui)}">copiar el link</button></span>` : ''}</p>
+        <p class="pn-ped__datos"><span>${p.telefono ? esc(p.telefono) : 'Sin teléfono'}</span>${p.email ? `<span><a class="pn-link" href="mailto:${esc(p.email)}">${esc(p.email)}</a></span>` : ''}<span>Paga con ${esc(p.pago)}</span>${segui ? `<span><a class="pn-link" href="${esc(segui)}" target="_blank" rel="noopener">Su seguimiento</a> · <button class="pn-link" type="button" data-copiar="${esc(segui)}">copiar el link</button></span>` : ''}</p>
         <div class="pn-etapas${p.estado === 'cancelado' ? ' es-cancelado' : ''}" data-estados>${ETAPAS.map(([id, n], i) => `<button type="button" data-estado="${id}" class="${i < idx ? 'hecho' : ''}${i === idx ? ' actual' : ''}" aria-pressed="${i === idx}">${n}</button>`).join('')}</div>
         ${p.estado === 'cancelado' ? '<p class="pn-cancelado">Este pedido está cancelado. Tocá una etapa para reactivarlo.</p>' : ''}
         ${fl.length && p.estado !== 'cancelado' ? `<p class="pn-falta"><b>Falta ${esc(lista(fl))}.</b>${pideMedida(p) ? ' Cuando lo tengas, anotalo en «Medida confirmada».' : ''}</p>` : ''}
@@ -663,6 +663,7 @@
           <div class="pn-campos">
             <label class="pn-ancho">Nombre <input name="nombre" required maxlength="80"></label>
             <label>Teléfono <input name="telefono" inputmode="tel" maxlength="30" placeholder="09…"></label>
+            <label>Mail (si lo tenés) <input name="email" type="email" maxlength="120" autocapitalize="off"></label>
             <label>Por dónde llegó <select name="origen">${ORIGENES.filter((o) => o !== 'web').map((o) => `<option value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
             <label class="pn-ancho">Qué pidió (una pieza por renglón) <textarea name="items" rows="3" required placeholder="Cinto faja cebra con hebilla flor&#10;Tarjetero suela"></textarea></label>
             <label>Precio acordado <input type="number" name="precio" min="0" step="1" inputmode="numeric" required></label>
@@ -680,7 +681,7 @@
       if (!items.length) { aviso('Escribí qué pidió.', true); return; }
       try {
         const [r] = await api('pedidos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
-          nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim(), origen: f.origen.value, pago: f.pago.value,
+          nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim(), ...(f.email.value.trim() ? { email: f.email.value.trim().toLowerCase() } : {}), origen: f.origen.value, pago: f.pago.value,
           items, total_min: precio, total_max: precio, precio_final: precio, estado: 'en_produccion',
           entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
         }) });
@@ -1370,7 +1371,7 @@
     [...pedidos].sort((a, b) => String(a.creado).localeCompare(String(b.creado))).forEach((p) => {
       const k = clave(p); if (!k) return;
       const c = m.get(k) || { nombre: p.nombre, tel: p.telefono, ps: [], total: 0, piezas: new Set() };
-      c.nombre = p.nombre || c.nombre; c.tel = p.telefono || c.tel; c.ps.push(p);
+      c.nombre = p.nombre || c.nombre; c.tel = p.telefono || c.tel; c.mail = p.email || c.mail; c.ps.push(p);
       if (p.estado !== 'cancelado') { c.total += precioDe(p); (p.items || []).forEach((i) => c.piezas.add(i.nombre)); }
       m.set(k, c);
     });
@@ -1379,11 +1380,11 @@
   let cliFiltrados = [];
   function pintarClientes() {
     const q = cliBusca.toLowerCase().replace(/\s+/g, '');
-    cliFiltrados = clientes().filter((c) => !q || `${c.nombre}${c.tel}`.toLowerCase().replace(/\s+/g, '').includes(q));
+    cliFiltrados = clientes().filter((c) => !q || `${c.nombre}${c.tel}${c.mail || ''}`.toLowerCase().replace(/\s+/g, '').includes(q));
     $('[data-cli-lista]').innerHTML = cliFiltrados.length ? `<div class="pn-cli pn-cli--cab"><span>Cliente</span><span>Compró</span><span>Pedidos</span><span>Total</span><span>Último</span><span></span></div>` + cliFiltrados.map((c, i) => {
       const ult = c.ps[c.ps.length - 1], vivos = c.ps.filter((p) => p.estado !== 'cancelado').length;
       return `<div class="pn-cli" style="--i:${Math.min(i, 20)}">
-        <button type="button" class="pn-cli__n" data-abrir="${ult.id}"><b>${esc(c.nombre)}</b><span>${esc(c.tel || 'Sin teléfono')}</span></button>
+        <button type="button" class="pn-cli__n" data-abrir="${ult.id}"><b>${esc(c.nombre)}</b><span>${esc([c.tel || 'Sin teléfono', c.mail].filter(Boolean).join(' · '))}</span></button>
         <span class="pn-cli__que">${esc([...c.piezas].slice(0, 4).join(' · '))}</span>
         <span class="pn-cli__c">${vivos ? `${vivos} ${vivos === 1 ? 'pedido' : 'pedidos'}` : 'Canceló'}</span>
         <span class="pn-cli__t">${money(c.total)}</span>
