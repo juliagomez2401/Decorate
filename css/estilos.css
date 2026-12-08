@@ -2277,3 +2277,5 @@ html.ver-3d .stage__caption { display: none !important; }
 .segui__ayuda .btn { min-width: 280px; }
 @media (max-width: 599px) { .segui__ayuda .btn { width: 100%; min-width: 0; } }
 @media (max-width: 599px) { .segui__claves { grid-template-columns: 1fr 1fr; } .segui__claves > div:first-child { grid-column: 1 / -1; } .segui__claves > div { padding: 14px 16px; } .segui__claves b { font-size: 20px; } }
+.howto__mas { margin: 22px 0 26px; font-size: 14px; color: rgba(230, 216, 195, .78); }
+.howto__mas .link { color: var(--crema); }

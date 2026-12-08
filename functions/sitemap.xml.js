@@ -16,6 +16,7 @@ const FIJAS = [
   ['/arma', '0.8', 'weekly'],
   ...ARMADOR.map((p) => [`/arma?p=${p}`, '0.7', 'monthly']),
   ['/como-comprar', '0.5', 'monthly'],
+  ['/cambios-y-devoluciones', '0.3', 'yearly'],
 ];
 
 const url = ([ruta, prioridad, frecuencia]) =>

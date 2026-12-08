@@ -146,6 +146,7 @@
           <div class="ft__col" data-fade>
             <span class="ft__label">Ayuda</span>
             <a href="como-comprar.html">Cómo comprar</a>
+            <a href="cambios-y-devoluciones.html">Cambios y devoluciones</a>
           </div>
           <div class="ft__col" data-fade>
             <span class="ft__label">Pagos</span>
@@ -258,6 +259,7 @@
     ...D.cueros.map((c) => ({ title: `Cuero ${c.name.toLowerCase()}`, kind: 'Cuero', href: 'arma.html', swatch: c.id })),
     { title: 'Armá el tuyo', kind: 'Personalizá', href: 'arma.html', img: 'taller-mesa', extra: 'personalizar a medida cinto' },
     { title: 'Cómo comprar', kind: 'Ayuda', href: 'como-comprar.html', extra: 'pago transferencia efectivo' },
+    { title: 'Cambios y devoluciones', kind: 'Ayuda', href: 'cambios-y-devoluciones.html', extra: 'cambio devolucion devolver garantia falla' },
   ];
   function runSearch() {
     const q = norm(sInput.value.trim());

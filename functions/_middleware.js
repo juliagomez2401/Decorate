@@ -5,7 +5,7 @@
 const BASE = 'https://decorate.com.uy';
 const CATEGORIAS = ['cintos', 'tarjeteros', 'porta-lentes', 'portafuegos', 'llaveros', 'pulseras', 'collares'];
 const ARMADOR = ['cinto', 'tarjetero', 'porta-lentes', 'portafuego', 'llavero', 'pulsera', 'collar'];
-const PAGINAS = ['/', '/tienda', '/producto', '/arma', '/como-comprar'];
+const PAGINAS = ['/', '/tienda', '/producto', '/arma', '/como-comprar', '/cambios-y-devoluciones'];
 
 function canonica(u) {
   let ruta = u.pathname.replace(/\.html$/, '').replace(/\/index$/, '/');

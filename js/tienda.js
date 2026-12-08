@@ -409,7 +409,7 @@
       ld.textContent = JSON.stringify({
         '@context': 'https://schema.org', '@type': 'Product', name: s.name, description: descr, sku: s.id.toUpperCase(),
         image: s.fotos.slice(0, 4).map(urlFoto), brand: { '@type': 'Brand', name: 'Decora.te' },
-        offers: { '@type': 'Offer', url: `https://decorate.com.uy/producto?id=${s.id}`, priceCurrency: 'UYU', price: s.min,
+        offers: { '@type': 'Offer', url: `https://decorate.com.uy/producto?id=${s.id}`, priceCurrency: 'UYU', price: Math.max(s.min, s.max),
           availability: agotada(s) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition' },
       });
       document.head.appendChild(ld);
