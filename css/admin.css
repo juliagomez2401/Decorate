@@ -937,3 +937,13 @@ input[name="precio_final"] { -moz-appearance: textfield; }
   .pn-ped__gestion .pn-campos { gap: 12px 10px; }
 }
 @media (min-width: 700px) { .pn-ped__gestion select, .pn-ped__mat select { padding-right: 30px; } }
+/* reparto 70/30 */
+.pn-rep { display: grid; gap: 14px; margin: 10px 0 8px; }
+@media (min-width: 640px) { .pn-rep { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; } }
+.pn-rep__p { padding: 12px 14px 8px; background: var(--fondo); }
+.pn-rep__n { margin: 0 0 4px; font-family: var(--serif); font-size: 20px; }
+.pn-rep__n small { font-family: var(--sans); font-size: 12px; color: var(--suave); }
+.pn-rep__p .pn-cuenta__total b { font-size: 22px; }
+.pn-rep__p .pn-ayuda { margin: 6px 0 4px; }
+.pn-rep__ayuda { margin: 4px 0 0; }
+.pn-rep__movs { margin-top: 22px; }

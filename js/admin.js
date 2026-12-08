@@ -1083,7 +1083,7 @@
     $('[data-fin-cifras]').innerHTML = cifra(entro, 'Entró', `${entMes.length} ${entMes.length === 1 ? 'pago' : 'pagos'} de pedidos`, '', true)
       + cifra(gasto, 'Se gastó', `${gasMes.length} ${gasMes.length === 1 ? 'gasto' : 'gastos'}`, '', true)
       + cifra(entro - gasto, 'Quedó', entro - gasto < 0 ? 'Se gastó más de lo que entró' : 'Lo que entró menos lo gastado', entro - gasto < 0 ? 'alerta' : 'oscura', true)
-      + cifra(enCaja(ent, gas), 'En caja', finDesde ? 'Desde el arranque, con aportes y retiros' : 'Todo lo que entró y salió', enCaja(ent, gas) < 0 ? 'alerta' : '', true);
+      + cifra(reparto(ent, gas).falta, 'Falta repartir', 'Lo que todavía no cobró cada uno', '', true);
     pintarCaja(ent, gas, porCobrar);
 
     // mes a mes: lo que entró y lo que se gastó, los últimos 6 meses
@@ -1130,46 +1130,62 @@
   });
   $('[data-gasto-nuevo]').addEventListener('click', () => { if (sinGastos) aviso('Falta correr en Supabase el SQL del paso 12 (12-finanzas-y-taller.sql).', true); else abrirGasto(null); });
 
-  // en caja: lo que entró menos lo gastado desde el arranque, más lo que se puso y menos lo que se sacó
+  // la ganancia (lo cobrado menos lo gastado) se reparte 70/30 entre Julia y Santiago, a medida que entra.
+  // No hay caja: si alguno pone plata de su bolsillo para un gasto, se le devuelve primero.
+  const REPARTO = [['Julia', 0.7], ['Santiago', 0.3]];
   const cajaDesde = () => cajaMovs.filter((x) => !finDesde || String(x.fecha) >= finDesde);
-  const enCaja = (ent, gas) => ent.reduce((s, x) => s + x.monto, 0) - gas.reduce((s, x) => s + x.monto, 0) + cajaDesde().reduce((s, x) => s + (x.tipo === 'aporte' ? 1 : -1) * x.monto, 0);
+  function reparto(ent, gas) {
+    const cs = cajaDesde(), gan = ent.reduce((s, x) => s + x.monto, 0) - gas.reduce((s, x) => s + x.monto, 0);
+    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...cs.map((x) => x.quien)])];
+    const gente = nombres.map((q) => {
+      const pct = (REPARTO.find(([n]) => n === q) || [q, 0])[1];
+      const puso = cs.filter((x) => x.quien === q && x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), cobro = cs.filter((x) => x.quien === q && x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0);
+      const parte = Math.round(gan * pct);
+      return { q, pct, puso, cobro, parte, falta: puso + parte - cobro };
+    }).filter((x) => x.pct || x.puso || x.cobro);
+    return { gan, gente, falta: gente.reduce((s, x) => s + Math.max(0, x.falta), 0) };
+  }
   function pintarCaja(ent, gas, porCobrar) {
     const c = $('[data-fin-caja]');
-    if (sinCaja) { c.innerHTML = '<p class="pn-ayuda">Para la plata del negocio y la fecha de arranque, falta correr en Supabase el SQL del paso 13.</p>'; return; }
-    const cs = cajaDesde(), ap = cs.filter((x) => x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), re = cs.filter((x) => x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0);
-    const e = ent.reduce((s, x) => s + x.monto, 0), g = gas.reduce((s, x) => s + x.monto, 0), total = e - g + ap - re;
-    const porQuien = [...new Set(cs.map((x) => x.quien))].map((q) => ({ q, a: cs.filter((x) => x.quien === q && x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), r: cs.filter((x) => x.quien === q && x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0) }));
-    c.innerHTML = `<div class="pn-caja__t"><h2>Plata del negocio</h2><button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-caja-nuevo>Anotar aporte o retiro</button></div>
-      <p class="pn-caja__sub">${finDesde ? `Desde el ${fechaLarga(finDesde)}.` : ''} Lo que hay del emprendimiento: lo que entró por pedidos, menos los gastos, más lo que pone cada uno y menos lo que saca.</p>
+    if (sinCaja) { c.innerHTML = '<p class="pn-ayuda">Para el reparto y la fecha de arranque, falta correr en Supabase el SQL del paso 13.</p>'; return; }
+    const cs = cajaDesde(), R = reparto(ent, gas);
+    const e = ent.reduce((s, x) => s + x.monto, 0), g = gas.reduce((s, x) => s + x.monto, 0);
+    c.innerHTML = `<div class="pn-caja__t"><h2>Reparto de la ganancia</h2><button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-caja-nuevo>Anotar</button></div>
+      <p class="pn-caja__sub">${finDesde ? `Desde el ${fechaLarga(finDesde)}. ` : ''}Lo que se cobró de los pedidos, menos los gastos, se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si alguno puso plata para un gasto, se le devuelve antes.</p>
       <div class="pn-plata__in">
         <div class="pn-cuenta">
-          <div><span>Entró por pedidos</span><b>${money(e)}</b></div>
-          <div><span>Se gastó</span><b>${g ? '−' + money(g) : money(0)}</b></div>
-          <div><span>Aportes</span><b>${ap ? '+' + money(ap) : money(0)}</b></div>
-          <div><span>Retiros</span><b>${re ? '−' + money(re) : money(0)}</b></div>
-          <div class="pn-cuenta__total${total < 0 ? ' es-neg' : ''}"><span>En caja</span><b>${money(total)}</b></div>
+          <div><span>Se cobró de pedidos</span><b>${money(e)}</b></div>
+          <div><span>Gastos</span><b>${g ? '−' + money(g) : money(0)}</b></div>
+          <div class="pn-cuenta__total${R.gan < 0 ? ' es-neg' : ''}"><span>${R.gan < 0 ? 'Pérdida' : 'Ganancia'}</span><b>${money(Math.abs(R.gan))}</b></div>
           ${porCobrar ? `<p class="pn-ayuda">Y faltan cobrar ${money(porCobrar)} de los pedidos en curso.</p>` : ''}
         </div>
         <div>
-          ${porQuien.length ? `<div class="pn-quien">${porQuien.map((x) => `<div><b>${esc(x.q)}</b><span>Puso ${money(x.a)}${x.r ? ` · sacó ${money(x.r)}` : ''}</span></div>`).join('')}</div>` : ''}
-          ${cs.length ? cs.slice(0, 8).map((x) => `<button type="button" class="pn-mov" data-caja="${x.id}"><span class="pn-mov__txt"><b>${x.tipo === 'aporte' ? 'Aporte' : 'Retiro'} de ${esc(x.quien)}</b><span>${fecha(x.fecha)}${x.nota ? ' · ' + esc(x.nota) : ''}</span></span><span class="pn-mov__v${x.tipo === 'aporte' ? ' pn-mov__v--mas' : ''}">${x.tipo === 'aporte' ? '' : '− '}${money(x.monto)}</span></button>`).join('')
-            : '<p class="pn-ayuda">Ningún aporte ni retiro todavía. Por ejemplo: la plata que ponés para los anuncios, o lo que se saca como sueldo.</p>'}
+          <div class="pn-rep">${R.gente.map((x) => `<div class="pn-cuenta pn-rep__p">
+            <p class="pn-rep__n">${esc(x.q)}${x.pct ? ` <small>${Math.round(x.pct * 100)}%</small>` : ''}</p>
+            <div><span>Su ${x.parte < 0 ? 'parte de la pérdida' : 'parte'}</span><b>${x.parte < 0 ? '−' + money(-x.parte) : money(x.parte)}</b></div>
+            ${x.puso ? `<div><span>Puso para gastos</span><b>+${money(x.puso)}</b></div>` : ''}
+            <div><span>Ya cobró</span><b>${x.cobro ? '−' + money(x.cobro) : money(0)}</b></div>
+            <div class="pn-cuenta__total${x.falta < 0 ? ' es-neg' : ''}"><span>${x.falta > 0 ? 'Le falta cobrar' : x.falta < 0 ? 'Cobró de más' : 'Está al día'}</span><b>${money(Math.abs(x.falta))}</b></div>
+          </div>`).join('')}</div>
+          <h3 class="pn-bloque__t pn-rep__movs">Lo anotado</h3>
+          ${cs.length ? cs.slice(0, 10).map((x) => `<button type="button" class="pn-mov" data-caja="${x.id}"><span class="pn-mov__txt"><b>${x.tipo === 'aporte' ? `${esc(x.quien)} puso plata` : `${esc(x.quien)} cobró su parte`}</b><span>${fecha(x.fecha)}${x.nota ? ' · ' + esc(x.nota) : ''}</span></span><span class="pn-mov__v${x.tipo === 'aporte' ? ' pn-mov__v--mas' : ''}">${money(x.monto)}</span></button>`).join('')
+            : '<p class="pn-ayuda">Todavía no hay nada anotado. Cada vez que alguno se lleva su parte, anotalo acá; y si alguno paga un gasto de su bolsillo, también.</p>'}
         </div>
       </div>`;
   }
   function abrirCaja(x) {
-    const nuevo = !x; x = x || { fecha: hoy(), tipo: 'aporte', quien: 'Santiago', monto: '', nota: '' };
-    abrirHoja(`<p class="pn-hoja__cod">Plata del negocio</p><h2 id="hoja-t">${nuevo ? 'Aporte o retiro' : (x.tipo === 'aporte' ? 'Aporte' : 'Retiro') + ' de ' + esc(x.quien)}</h2>
+    const nuevo = !x; x = x || { fecha: hoy(), tipo: 'retiro', quien: 'Julia', monto: '', nota: '' };
+    abrirHoja(`<p class="pn-hoja__cod">Reparto de la ganancia</p><h2 id="hoja-t">${nuevo ? 'Anotar' : esc(x.quien) + (x.tipo === 'aporte' ? ' puso plata' : ' cobró su parte')}</h2>
       <form data-form-caja>
         <div class="pn-bloque">
-          <div class="pn-seg" role="radiogroup">${[['aporte', 'Puso plata'], ['retiro', 'Sacó plata']].map(([v, n]) => `<label><input type="radio" name="tipo" value="${v}" ${x.tipo === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+          <div class="pn-seg" role="radiogroup">${[['retiro', 'Cobró su parte'], ['aporte', 'Puso plata para un gasto']].map(([v, n]) => `<label><input type="radio" name="tipo" value="${v}" ${x.tipo === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
         </div>
         <div class="pn-bloque">
           <div class="pn-campos">
             <label>Quién <select name="quien">${[...new Set(['Julia', 'Santiago', x.quien])].map((q) => `<option ${q === x.quien ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select></label>
             <label>Monto ($) <input name="monto" type="number" min="1" step="1" inputmode="numeric" required value="${x.monto}"></label>
             <label>Fecha <input name="fecha" type="date" required value="${x.fecha}"></label>
-            <label>Para qué <input name="nota" maxlength="200" value="${esc(x.nota || '')}" placeholder="Ej.: anuncios de diciembre"></label>
+            <label>Para qué <input name="nota" maxlength="200" value="${esc(x.nota || '')}" placeholder="Ej.: su parte de diciembre"></label>
           </div>
         </div>
         <div class="pn-pie"><button class="pn-btn" type="submit">Guardar</button>${nuevo ? '' : '<div class="pn-pie__links"><button class="pn-link pn-link--peligro" type="button" data-caja-borrar>Borrar</button></div>'}</div>
