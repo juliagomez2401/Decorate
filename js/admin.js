@@ -503,7 +503,7 @@
     const pg = pagosDe(p).map((x) => ({ ...x }));
     const tieneMedida = p.medida_ok || (p.items || []).some((i) => { const st = (i.armado && i.armado.st) || {}; return st.medida === 'nose' || st.talle === 'nose' || /(medida|talle) a confirmar/i.test((i.detalle || []).join(' ')); });
     const TIPO_IT = { stock: 'Pieza de la tienda', manual: 'Cargado a mano' };
-    const items = (p.items || []).map((i) => ({ ...i, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado), mapa: mapaCueros(i), dsc: descripcion(i, p) })).map((i) => `
+    const items = (p.items || []).map((i, k) => ({ ...i, k, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado), mapa: mapaCueros(i), dsc: descripcion(i, p) })).map((i) => `
       <li class="pn-pz${i.ver ? ' pn-pz--3d' : ' pn-pz--foto'}">
         <div class="pn-pz__ver">
           ${i.ver ? `<iframe src="${esc(i.ver)}" title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Ver en 3D grande</a>`
@@ -514,6 +514,7 @@
           <h3 class="pn-pz__n">${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</h3>
           ${i.dsc ? descHtml(i.dsc) : (i.detalle || []).length ? `<ul class="pn-pz__det">${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
           ${i.mapa && !(i.dsc && !/costado/.test(i.mapa.frase)) ? i.mapa.html : ''}
+          ${i.dsc && window.DT ? `<div data-cambio="${i.k}"><button class="pn-link" type="button" data-cambiar="${i.k}">Se usó otro cuero u otra hebilla</button></div>` : ''}
         </div>
       </li>`).join('');
     abrirHoja(`<div class="pn-ped">
@@ -581,6 +582,8 @@
       const cp = e.target.closest('[data-copiar]');
       if (cp) { const t = cp.dataset.copiar; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => aviso('Link copiado.'), () => prompt('Copialo:', t)); return; }
       if (e.target.closest('[data-taller]')) { imprimirTaller(p); return; }
+      const cb = e.target.closest('[data-cambiar]');
+      if (cb) { formCambio(p, +cb.dataset.cambiar); return; }
       const q = e.target.closest('[data-pago-quitar]');
       if (q) { if (!confirm('¿Borrar este pago?')) return; pg.splice(+q.dataset.pagoQuitar, 1); await guardarPedido(p, datosDe(f, p, pg), 'Pago borrado.'); return; }
       if (e.target.closest('[data-pago-mas]')) { await anotar(num(f.pago_monto.value)); return; }
@@ -641,6 +644,40 @@
     if (f.medida_ok) d.medida_ok = f.medida_ok.value.trim() || null;
     if (f.notas) d.notas = f.notas.value.trim() || null;
     return d;
+  }
+
+  // cuando al final se hace con otro cuero u otra hebilla: se corrige en el pedido (lo ve el taller y el cliente en su seguimiento)
+  function formCambio(p, k) {
+    const D = window.DT, it = p.items[k], st = it.armado.st, caja = $(`[data-cambio="${k}"]`, cuerpo);
+    const opts = (l, v, vacio) => (vacio ? `<option value="">${vacio}</option>` : '') + l.map((x) => `<option value="${esc(x.id)}" ${x.id === v ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    const conHeb = st.cierre !== 'broches';
+    caja.innerHTML = `<div class="pn-cambio">
+      <label>${st.combo === 'alternado' ? 'Adelante y atrás' : 'Adelante, donde va la hebilla'} <select name="c1">${opts(D.cueros, st.cuero)}</select></label>
+      <label>${st.combo === 'alternado' ? 'Los costados' : 'Los costados y atrás'} <select name="c2">${opts(D.cueros, st.cuero2, 'El mismo: un solo color')}</select></label>
+      ${conHeb ? `<label>Hebilla <select name="heb">${opts(D.hebillas, st.hebilla)}</select></label>` : ''}
+      <div class="pn-cambio__pie"><button class="pn-btn pn-btn--chico" type="button" data-cambio-ok>Guardar el cambio</button><button class="pn-link" type="button" data-cambio-no>Cancelar</button></div>
+    </div>`;
+    $('[data-cambio-no]', caja).onclick = () => abrir(p.id);
+    $('[data-cambio-ok]', caja).onclick = async () => {
+      const c1 = $('[name=c1]', caja).value, c2v = $('[name=c2]', caja).value, c2 = c2v && c2v !== c1 ? c2v : null, heb = conHeb ? $('[name=heb]', caja).value : st.hebilla;
+      const nombre = (l, id) => ((l || []).find((x) => x.id === id) || {}).name || lindo(id);
+      const viejos = [st.cuero, st.cuero2].filter(Boolean).map((id) => plano(nombre(D.cueros, id)));
+      const nst = { ...st, cuero: c1, hebilla: heb };
+      if (c2) { nst.cuero2 = c2; if (!st.cuero2) nst.combo = 'costados'; } else { delete nst.cuero2; nst.combo = 'solo'; }
+      const lineaCu = c2 ? (nst.combo === 'alternado' ? `${nombre(D.cueros, c1)} adelante y atrás, ${nombre(D.cueros, c2).toLowerCase()} a los costados` : `${nombre(D.cueros, c1)} adelante, ${nombre(D.cueros, c2).toLowerCase()} en el resto`) : nombre(D.cueros, c1);
+      // el renglón que ve el cliente: el de los cueros y el de la hebilla, reescritos
+      const det = (it.detalle || []).slice();
+      const iCu = det.findIndex((l) => viejos.some((v) => plano(l).startsWith(v)));
+      if (iCu > -1) det[iCu] = lineaCu; else det.splice(1, 0, lineaCu);
+      if (conHeb && heb) { const iH = det.findIndex((l) => /^hebilla /i.test(l)); const lH = 'Hebilla ' + nombre(D.hebillas, heb).toLowerCase(); if (iH > -1) det[iH] = lH; else det.push(lH); }
+      const nuevos = p.items.map((x, j) => { const y = { ...x }; if (y.armado && y.armado.rearmado) delete y.armado;
+        return j === k ? { ...y, detalle: det, armado: { p: 'cinto', st: nst, cambiado: hoy() } } : y; });
+      // si ya se descontaron los materiales, se rehace con lo que se usó de verdad
+      const yaDesc = etapa(p.estado) >= 1;
+      if (yaDesc) await devolver(p);
+      await guardarPedido(p, { items: nuevos }, 'Cambio guardado. Ya lo ve en su seguimiento.');
+      if (yaDesc) { const x = await descontar(p); if (x) aviso('Cambio guardado.' + x.replace('Se descontaron', 'Se volvieron a descontar'), /No se pudieron/.test(x)); }
+    };
   }
 
   async function guardarPedido(p, datos, txt = 'Guardado.') {
@@ -1400,12 +1437,20 @@
     const fraseCuando = web.length < 5 ? `Con ${web.length} pedido${web.length === 1 ? '' : 's'} de la web todavía es poco para sacar conclusiones.`
       : mDia || mFr ? `Entran más ${mDia ? 'los ' + ({ Sábado: 'sábados', Domingo: 'domingos' }[mDia] || mDia.toLowerCase()) : ''}${mDia && mFr ? ', ' : ''}${mFr ? 'de ' + mFr.split(' (')[0].toLowerCase() : ''}: un buen momento para publicar o tener anuncios activos.` : '';
 
-    // talles y medidas de los cintos armados; uno o dos colores; las combinaciones de dos colores
+    // uno o dos colores; las combinaciones de dos colores
     const armados = items.filter((i) => i.armado && i.armado.st);
-    const cintos = armados.filter((i) => i.armado.p === 'cinto');
-    const talles = contarPor(cintos, (i) => { const st = i.armado.st;
-      if (st.tipo === 'funcional') { const m = parseInt(st.medida, 10); return m ? { k: 'f' + Math.round(m / 5) * 5, n: `Funcional, ${Math.round(m / 5) * 5} cm` } : { k: 'fx', n: 'Funcional, no sabe la medida' }; }
-      const t = parseInt(st.talle, 10); return t ? { k: 't' + t, n: `Faja, talle ${t}` } : { k: 'tx', n: 'Faja, no sabe el talle' }; });
+    // medidas en cm de todo lo que tiene medida: cintos y fajas (armados o de la tienda) y pulseras
+    const PULS = { XS: '13 a 14,5 cm', S: '14,5 a 16 cm', M: '16 a 17,5 cm', L: '17,5 a 19 cm', XL: '19 a 21 cm' };
+    const r5 = (n) => Math.round(n / 5) * 5;
+    const medidas = contarPor(items, (i) => {
+      const tp = tipoPieza(i), st = (i.armado && i.armado.st) || {}, det = (i.detalle || []).join(' · ');
+      const pieza = { 'Cintos funcionales': 'Cinto', Fajas: 'Faja', Pulseras: 'Pulsera' }[tp]; if (!pieza) return null;
+      const c = i.cantidad || 1;
+      if (pieza === 'Pulsera') { const t = st.talle || (det.match(/talle (XS|S|M|L|XL|Regulable)/i) || [])[1]; if (!t) return null;
+        return /regulable/i.test(t) ? { k: 'p-reg', n: 'Pulsera regulable', c } : { k: 'p-' + t.toUpperCase(), n: `Pulsera, ${PULS[t.toUpperCase()] || t}`, c }; }
+      const sk = i.tipo === 'stock' && (stock || []).find((x) => x.id === i.id);
+      const cm = st.tipo === 'funcional' ? parseInt(st.medida, 10) : sk && sk.largo ? +sk.largo : parseInt(st.talle || (det.match(/talle (\d+)/i) || [])[1] || (det.match(/medida (\d+)/i) || [])[1], 10);
+      return cm ? { k: pieza + r5(cm), n: `${pieza}, ${r5(cm)} cm`, c } : st.medida === 'nose' || st.talle === 'nose' || /a confirmar/i.test(det) ? { k: pieza + '?', n: `${pieza}, no sabe la medida`, c } : null; });
     const colores = contarPor(armados, (i) => (cuerosDe(i).length > 1 ? { k: 'dos', n: 'Dos colores' } : cuerosDe(i).length ? { k: 'uno', n: 'Un solo color' } : null));
     const combos = contarPor(armados.filter((i) => cuerosDe(i).length > 1), (i) => { const [a, b] = cuerosDe(i); const par = [a, b].sort(); return { k: par.join('+'), n: `${nombreCuero(par[0])} y ${nombreCuero(par[1]).toLowerCase()}` }; });
 
@@ -1416,7 +1461,7 @@
       + caja('Qué cueros', 'Los que eligen en «Armá el tuyo».', contarPor(items, (i) => cuerosDe(i).map((c) => ({ k: c, n: nombreCuero(c) }))), false)
       + caja('Uno o dos colores', 'En todas las piezas armadas.', colores, false)
       + caja('Combinaciones', 'Los dos cueros que más se piden juntos.', combos, false)
-      + caja('Talles y medidas', 'De los cintos y fajas armados: para tener cuero y hebillas listos.', talles, false)
+      + caja('Medidas', 'Cintos, fajas y pulseras, de la web y de la tienda: para tener cuero y hebillas listos.', medidas, false)
       + caja('Qué hebillas', 'En los cintos y fajas armados.', contarPor(items, (i) => (hebillaDe(i) ? { k: hebillaDe(i), n: nombreHebilla(hebillaDe(i)) } : null)), false);
     if (animar) { contar($('[data-vt-cifras]')); animar = false; }
   }
