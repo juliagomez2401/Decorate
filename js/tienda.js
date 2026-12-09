@@ -107,11 +107,19 @@
   const FOTOS_V = '4';
   const stockImg = (n, sm = true) => (/^https?:/.test(n) ? n : `img/stock/${n}${sm ? '-sm' : ''}.jpg?v=${FOTOS_V}`);
 
-  // pulseras, collares, llaveros y portafuegos no son piezas únicas (se puede pedir más de una); las pulseras se hacen en todos los talles
+  // pieza única: no se puede volver a hacer (lo marca Julia en el panel, pieza por pieza). Si la base todavía no lo dice,
+  // pulseras, collares, llaveros y portafuegos no son únicas y lo demás sí.
+  // Lo que se vuelve a hacer se pide en el talle de cada uno: las pulseras y los cintos y fajas que no son únicos
   const NO_UNICAS = ['pulseras', 'collares', 'llaveros', 'portafuegos'];
-  const esUnica = (s) => !NO_UNICAS.includes(s.cat);
+  const SE_REHACEN = ['t2', 't10', 'p4', 'p6', 'p8', 'p9', 'd1', 'd5', 'd6', 'f1', 'f2'];   // las que marcó Julia el 9/12, por si la base no responde
+  const esUnica = (s) => (typeof s.unica === 'boolean' ? s.unica : !NO_UNICAS.includes(s.cat) && !SE_REHACEN.includes(s.id));
   const TALLES_P = ['XS', 'S', 'M', 'L', 'XL', 'Regulable'];
-  const pideTalle = (s) => s.cat === 'pulseras';
+  const TALLES_C = ['75', '80', '85', '90', '95', '100', '105', '110', '115', '120'];
+  const pideTalle = (s) => s.cat === 'pulseras' || (s.cat === 'cintos' && !esUnica(s));
+  const tallesDe = (s) => (s.cat === 'cintos' ? TALLES_C : TALLES_P);
+  const ayudaTalle = (s) => (s.cat !== 'cintos' ? 'Medí el contorno de tu muñeca: XS 13 a 14,5 cm · S 14,5 a 16 · M 16 a 17,5 · L 17,5 a 19 · XL 19 a 21. Regulable se ajusta a cualquier muñeca.'
+    : s.sub === 'funcionales' ? 'Tu talle es el largo en centímetros desde la hebilla hasta el agujero que usás. Si no lo sabés, escribinos por WhatsApp y lo vemos juntos.'
+    : 'Tu talle es tu medida de cintura menos 15: si tu cintura mide 100 cm, tu talle es 85. Si no lo sabés, escribinos por WhatsApp y lo vemos juntos.');
   const agotada = (s) => s.estado === 'agotada';
   const enCarrito = (s) => Cart.items.some((i) => i.key === 'stock|' + s.id);
   function sumarStock(s, talle) {
@@ -143,13 +151,13 @@
     if (!s || agotada(s)) return;
     if (t) {
       sumarStock(s, t.dataset.talleCard);
-      box.innerHTML = `<p class="item__ok">Agregada, talle ${esc(t.dataset.talleCard)}</p>`;
+      box.innerHTML = `<p class="item__ok">En el carrito, talle ${esc(t.dataset.talleCard)}</p>`;
       S.openDrawer();
       setTimeout(() => { box.innerHTML = botonCard(s); }, 2600);
       return;
     }
     if (pideTalle(s)) {
-      box.innerHTML = `<div class="item__talles"><span>Elegí el talle</span><div>${TALLES_P.map((x) => `<button type="button" data-talle-card="${x}">${x}</button>`).join('')}</div></div>`;
+      box.innerHTML = `<div class="item__talles"><span>Elegí el talle</span><div>${tallesDe(s).map((x) => `<button type="button" data-talle-card="${x}">${x}</button>`).join('')}</div></div>`;
       return;
     }
     if (esUnica(s) && enCarrito(s)) { S.openDrawer(); return; }
@@ -237,7 +245,7 @@
   /* ---------------- fila de piezas en stock (inicio) ---------------- */
   const stockRow = $('[data-stock-row]');
   if (stockRow) {
-    // «Piezas únicas en stock»: solo piezas únicas (no pulseras, collares, llaveros ni portafuegos) y no agotadas.
+    // «Piezas únicas en stock»: solo las piezas únicas (las que no se pueden volver a hacer) y no agotadas.
     // Cambian cada 12 horas (a las 00:00 y a las 12:00, hora del celular o la compu): dos de cada categoría
     // con foto horizontal (cintos y tarjeteros), para que la fila quede pareja
     const HORIZ = {
@@ -431,8 +439,8 @@
             <p class="pdp__price">${stockPrice(s)}</p>
             ${s.confirmar ? '<p class="pdp__note">El precio exacto te lo confirmamos por WhatsApp.</p>' : ''}
             ${agotada(s) ? '<p class="pdp__stock pdp__stock--no"><span></span>Agotada por ahora. Escribinos y te avisamos cuando vuelva.</p>'
-              : `<p class="pdp__stock"><span></span>${esUnica(s) ? 'Pieza única · en stock' : 'En stock'}${pideTalle(s) ? ' · en todos los talles' : s.talle ? ` · talle ${s.talle}` : ''}</p>`}
-            ${!agotada(s) && pideTalle(s) ? `<div class="pdp__talles" data-talles><span class="pdp__talles-t">Talle</span><div role="radiogroup" aria-label="Talle">${TALLES_P.map((x) => `<button type="button" role="radio" aria-checked="false" data-talle="${x}">${x}</button>`).join('')}</div><small>Medí el contorno de tu muñeca: XS 13 a 14,5 cm · S 14,5 a 16 · M 16 a 17,5 · L 17,5 a 19 · XL 19 a 21. Regulable se ajusta a cualquier muñeca.</small></div>` : ''}
+              : `<p class="pdp__stock"><span></span>${s.cat === 'cintos' && !esUnica(s) ? 'Se hace en tu talle' : `${esUnica(s) ? 'Pieza única · en stock' : 'En stock'}${pideTalle(s) ? ' · en todos los talles' : s.talle ? ` · talle ${s.talle}` : ''}`}</p>`}
+            ${!agotada(s) && pideTalle(s) ? `<div class="pdp__talles" data-talles><span class="pdp__talles-t">Talle</span><div role="radiogroup" aria-label="Talle">${tallesDe(s).map((x) => `<button type="button" role="radio" aria-checked="false" data-talle="${x}">${x}</button>`).join('')}</div><small>${ayudaTalle(s)}</small></div>` : ''}
             ${agotada(s) ? '' : `<div class="pdp__buy pdp__buy--one" data-buy>
               <button type="button" class="btn" data-add-stock>Agregar al carrito</button>
             </div>`}
@@ -466,7 +474,7 @@
         if (pideTalle(s) && !talle) { msg.textContent = 'Elegí tu talle primero.'; S.scrollToEl ? S.scrollToEl($('[data-talles]', pdpEl), -140) : $('[data-talles]', pdpEl).scrollIntoView({ block: 'center' }); return; }
         if (esUnica(s) && enCarrito(s)) { msg.textContent = 'Ya está en tu carrito.'; S.openDrawer(); return; }
         sumarStock(s, pideTalle(s) ? talle : null);
-        msg.textContent = pideTalle(s) ? `Agregada al carrito, talle ${talle}.` : 'Agregado al carrito.';
+        msg.textContent = pideTalle(s) ? `En el carrito, talle ${talle}.` : 'Agregado al carrito.';
         S.openDrawer();
       });
       const gal = $('[data-gallery]', pdpEl);

@@ -966,3 +966,4 @@ input[name="precio_final"] { -moz-appearance: textfield; }
 .pn-pz__acc > .pn-cambio { flex: 1 1 100%; }
 .pn-cambio__t { margin: 0; font-size: 14px; color: var(--tinta); }
 .pn-cambio__piezas { display: flex; flex-wrap: wrap; gap: 8px; }
+.pn-unica { margin-top: 14px; }

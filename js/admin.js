@@ -873,6 +873,9 @@
       <button type="button" class="pn-mat__x" data-quitar aria-label="Quitar">×</button>
     </div>`;
 
+  // pieza única (paso 18): si la base todavía no tiene la columna, no se muestra la casilla
+  const hayUnica = () => stock.some((x) => 'unica' in x);
+  const unicaDe = (p) => (typeof p.unica === 'boolean' ? p.unica : !['pulseras', 'collares', 'llaveros', 'portafuegos'].includes(p.cat));
   function abrirPieza(p) {
     const nueva = !p;
     p = p || { id: '', cat: fCat || 'cintos', sub: null, name: '', fotos: [], portada: null, min: '', max: '', desde: false, confirmar: false, largo: null, talle: null, estado: 'disponible', materiales: [], costo_extra: 0, notas: '' };
@@ -906,6 +909,8 @@
         <div class="pn-bloque">
           <h3 class="pn-bloque__t">Estado</h3>
           <div class="pn-seg" role="radiogroup">${ESTADOS_ST.map(([id, n]) => `<label><input type="radio" name="estado" value="${id}" ${p.estado === id ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+          ${hayUnica() ? `<label class="pn-check pn-ancho pn-unica"><input type="checkbox" name="unica" ${unicaDe(p) ? 'checked' : ''}> Pieza única: no se puede volver a hacer</label>
+          <p class="pn-ayuda">Si se puede volver a hacer, la web no dice «Pieza única», se puede pedir más de una y, en cintos y fajas, el cliente elige su talle.</p>` : ''}
         </div>
         <details class="pn-costos" data-costos>
           <summary><h3 class="pn-bloque__t">Costo y ganancia</h3><span class="pn-costos__res" data-costo></span></summary>
@@ -979,7 +984,7 @@
         name: f.name.value.trim(), cat: f.cat.value, sub: (SUBS[f.cat.value] ? f.sub.value : null) || null,
         min, max, desde: f.desde.checked, confirmar: f.confirmar.checked,
         largo: f.cat.value === 'cintos' ? num(f.largo.value) : null, talle: f.cat.value === 'cintos' ? (num(f.talle.value) ? String(num(f.talle.value)) : null) : null,   // las pulseras se hacen en todos los talles: el cliente lo elige en la web
-        estado: f.estado.value, materiales: leerMats(), costo_extra: num(f.costo_extra.value) || 0, notas: f.notas.value.trim() || null,
+        estado: f.estado.value, ...(f.unica ? { unica: f.unica.checked } : {}), materiales: leerMats(), costo_extra: num(f.costo_extra.value) || 0, notas: f.notas.value.trim() || null,
         fotos: fotos.map(String), portada: fotos.length ? String(fotos[0]) : null, hover: fotos.length > 1 && p.hover && fotos.map(String).includes(String(p.hover)) ? String(p.hover) : null,
       };
       try {

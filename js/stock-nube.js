@@ -12,7 +12,9 @@
   };
   if (typeof fetch !== 'function') { window.DT_STOCK_LISTO = Promise.resolve(); return; }
 
-  var stock = traer('stock?select=' + COLS + '&order=orden.asc')
+  // «unica» (paso 18 de Supabase): si todavía no existe la columna, se piden las de siempre
+  var stock = traer('stock?select=' + COLS + ',unica&order=orden.asc')
+    .catch(function () { return traer('stock?select=' + COLS + '&order=orden.asc'); })
     .then(function (rows) {
       if (!Array.isArray(rows)) return;
       window.DT_STOCK = rows.map(function (s) {
