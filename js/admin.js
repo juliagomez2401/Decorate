@@ -491,6 +491,10 @@
   const PIEZAS_3D = ['cinto', 'tarjetero', 'porta-lentes', 'portafuego', 'llavero', 'pulsera', 'collar'];
   const ver3d = (a) => (a && PIEZAS_3D.includes(a.p) && a.st && typeof a.st === 'object'
     ? `${LOCAL ? 'arma.html' : '/arma'}?p=${encodeURIComponent(a.p)}&ver=${encodeURIComponent(JSON.stringify(a.st))}` : '');
+  // pedidos de antes del 5/12 (solo tienen la descripción): el armador busca la combinación que da esa descripción
+  const PIEZA_NOMBRE = { 'tarjetero a medida': 'tarjetero', 'estuche de lentes a medida': 'porta-lentes', 'portafuego a medida': 'portafuego', 'llavero a medida': 'llavero', 'pulsera a medida': 'pulsera', 'collar a medida': 'collar' };
+  const verDesde = (i) => { const pz = !i.armado && i.tipo !== 'stock' && i.tipo !== 'manual' && PIEZA_NOMBRE[String(i.nombre || '').trim().toLowerCase()];
+    return pz && (i.detalle || []).length ? `${LOCAL ? 'arma.html' : '/arma'}?p=${pz}&desde=${encodeURIComponent(JSON.stringify(i.detalle))}` : ''; };
   // link para que el cliente siga su pedido (sale de la columna "seguimiento" del pedido)
   const linkSegui = (p) => (p.seguimiento ? `${LOCAL ? location.origin : 'https://decorate.com.uy'}/seguimiento${LOCAL ? '.html' : ''}?c=${encodeURIComponent(p.seguimiento)}` : '');
 
@@ -499,14 +503,15 @@
   // al costado, lo justo para manejarlo: precio, entrega, pagos y notas
   function abrir(id) {
     const p = pedidos.find((x) => x.id === id); if (!p) return;
+    pedAbierto = p.id;
     const segui = linkSegui(p), idx = etapa(p.estado), fl = faltan(p);
     const pg = pagosDe(p).map((x) => ({ ...x }));
     const tieneMedida = p.medida_ok || (p.items || []).some((i) => { const st = (i.armado && i.armado.st) || {}; return st.medida === 'nose' || st.talle === 'nose' || /(medida|talle) a confirmar/i.test((i.detalle || []).join(' ')); });
     const TIPO_IT = { stock: 'Pieza de la tienda', manual: 'Cargado a mano' };
-    const items = (p.items || []).map((i, k) => ({ ...i, k, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado), mapa: mapaCueros(i), dsc: descripcion(i, p) })).map((i) => `
+    const items = (p.items || []).map((i, k) => ({ ...i, k, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado) || verDesde(i), mapa: mapaCueros(i), dsc: descripcion(i, p) })).map((i) => `
       <li class="pn-pz${i.ver ? ' pn-pz--3d' : ' pn-pz--foto'}">
         <div class="pn-pz__ver">
-          ${i.ver ? `<iframe src="${esc(i.ver)}" data-ver-k="${i.k}" title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Ver en 3D grande</a>`
+          ${i.ver ? `<iframe src="${esc(i.ver)}" data-ver-k="${i.k}"${i.armado ? '' : ` data-desde-k="${i.k}"`} title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Ver en 3D grande</a>`
             : i.foto ? `<a href="${esc(i.foto)}" target="_blank" rel="noopener"><img src="${esc(i.foto)}" alt="${esc(i.nombre)}"></a>` : ''}
         </div>
         <div class="pn-pz__info">
@@ -681,7 +686,7 @@
   }
   // la portada del pedido: si la pieza se armó o se cambió en el panel, la foto se saca del 3D
   // (el armador, en el recuadro del pedido, la saca y la sube; acá se guarda en el pedido)
-  let fotosPend = [];
+  let fotosPend = [], pedAbierto = null;
   const fotoVieja = (i) => i.armado && PIEZAS_3D.includes(i.armado.p) && !i.armado.foto_ok && (!seguro(i.foto) || i.armado.cambiado || i.armado.desde_panel);
   function portadas(p) {
     (p.items || []).forEach((i, k) => {
@@ -694,6 +699,17 @@
     const d = e.data; if (e.origin !== location.origin || !d) return;
     // el 3D del pedido avisa que está listo: se le pide la foto
     if (d.tipo === 'decorate-ver-listo') { const x = fotosPend.find((y) => y.fr.contentWindow === e.source); if (x && !x.pedida) { x.pedida = true; e.source.postMessage({ tipo: 'decorate-foto', k: x.k }, location.origin); } return; }
+    // el armador reconstruyó una pieza vieja: se guarda en el pedido; si no pudo, queda la foto
+    if (d.tipo === 'decorate-reconstruido') {
+      const fr = [...cuerpo.querySelectorAll('iframe[data-desde-k]')].find((f) => f.contentWindow === e.source); if (!fr) return;
+      const k = +fr.dataset.desdeK, id = pedAbierto, p = pedidos.find((y) => y.id === id); if (!p || !p.items[k] || p.items[k].armado) return;
+      const pz = PIEZA_NOMBRE[String(p.items[k].nombre || '').trim().toLowerCase()];
+      if (!d.st || typeof d.st !== 'object' || !pz) { const foto = seguro(p.items[k].foto); fr.parentElement.innerHTML = foto ? `<a href="${esc(foto)}" target="_blank" rel="noopener"><img src="${esc(foto)}" alt=""></a>` : ''; return; }
+      const nuevos = sinRearmar(p.items).map((it, j) => (j === k ? { ...it, armado: { p: pz, st: d.st, reconstruido: hoy() } } : it));
+      try { const [r] = await api(`pedidos?id=eq.${p.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ items: nuevos }) }); Object.assign(p, r); completar(p); }
+      catch (er) { /* se vuelve a intentar la próxima vez */ }
+      return;
+    }
     if (d.tipo !== 'decorate-foto-lista') return;
     const x = fotosPend.find((y) => y.pedida && y.fr.contentWindow === e.source && y.k === d.k); if (!x) return;
     fotosPend = fotosPend.filter((y) => y !== x);

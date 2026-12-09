@@ -223,6 +223,34 @@
   // modo «panel»: lo abre el panel para armar en 3D un pedido que llegó por otro lado; al final, la pieza vuelve al pedido
   const PANEL = qs.get('panel') === '1' && !!window.opener;
   try { VER = qs.get('ver') ? JSON.parse(qs.get('ver')) : PANEL && qs.get('st') ? JSON.parse(qs.get('st')) : null; } catch (e) { VER = null; }
+  // modo «desde»: pedidos de antes del 5/12, que solo guardaron la descripción en texto. Se busca la combinación
+  // de opciones cuya descripción es exactamente esa, se muestra en 3D y se le avisa al panel para que la guarde
+  if (!VER && window.parent !== window && qs.get('desde')) {
+    let det = null; try { det = JSON.parse(qs.get('desde')); } catch (e) { det = null; }
+    const st = Array.isArray(det) ? reconstruir(det) : null;
+    window.parent.postMessage({ tipo: 'decorate-reconstruido', st }, location.origin);
+    if (st) VER = st;
+  }
+  function reconstruir(det) {
+    const pl = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    const meta = det.filter((l) => typeof l === 'string' && !/^nota:/i.test(l)).map(pl);
+    const lineas = (st) => P.describir(st).map(pl);
+    // cada renglón que ya sale tiene que ser el comienzo de alguno de los pedidos (así se descartan ramas enteras)
+    const sirve = (st) => lineas(st).every((l) => meta.some((m) => m.startsWith(l)));
+    let n = 0;
+    const buscar = (st, i) => {
+      if (++n > 50000) return null;
+      if (i >= P.pasos.length) { const L = lineas(st); return L.length === meta.length && L.every((l) => meta.includes(l)) ? st : null; }
+      const p = P.pasos[i];
+      if (p.si && !p.si(st)) return buscar(st, i + 1);
+      const ops = p.tipo === 'cuero' ? D.cueros.filter((c) => !p.excluir || c.id !== st[p.excluir]).map((c) => c.id)
+        : p.opciones && !p.tipo ? p.opciones(st).map((o) => o.id) : null;
+      if (!ops) return null;
+      for (const id of ops) { const s2 = { ...st, [p.key]: id }; if (sirve(s2)) { const r = buscar(s2, i + 1); if (r) return r; } }
+      return null;
+    };
+    try { const r = buscar({ ...JSON.parse(JSON.stringify(P.state)), nota: '' }, 0); if (r) delete r.nota; return r; } catch (e) { return null; }
+  }
   if (VER && typeof VER === 'object') {
     const bien = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v) && String(v).length < 60;
     Object.keys(P.state).forEach((k) => {
