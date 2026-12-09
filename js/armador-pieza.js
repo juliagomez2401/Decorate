@@ -220,15 +220,18 @@
   if (pid === 'cinto' && find(D.tipos, qs.get('tipo'))) { state.tipo = qs.get('tipo'); state.step = 1; }
   // modo «ver»: lo abre el panel para mostrar en 3D la pieza tal como la armó el cliente
   let VER = null;
-  try { VER = qs.get('ver') ? JSON.parse(qs.get('ver')) : null; } catch (e) { VER = null; }
+  // modo «panel»: lo abre el panel para armar en 3D un pedido que llegó por otro lado; al final, la pieza vuelve al pedido
+  const PANEL = qs.get('panel') === '1' && !!window.opener;
+  try { VER = qs.get('ver') ? JSON.parse(qs.get('ver')) : PANEL && qs.get('st') ? JSON.parse(qs.get('st')) : null; } catch (e) { VER = null; }
   if (VER && typeof VER === 'object') {
     const bien = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v) && String(v).length < 60;
     Object.keys(P.state).forEach((k) => {
       const v = VER[k];
       if (Array.isArray(v) ? v.length < 10 && v.every((x) => typeof x === 'string' && x.length < 60) : bien(v)) { if (k in VER) state[k] = v; }
     });
-    document.documentElement.classList.add('ver-3d');
+    if (PANEL) VER = null; else document.documentElement.classList.add('ver-3d');
   }
+  if (PANEL) document.documentElement.classList.add('arma-panel');
 
   // textos de la página
   document.title = `${P.titulo} · Decora.te`;
@@ -303,7 +306,11 @@
         return `<li><span>${x.label}</span><span>${esc(v)}</span></li>`;
       }).join('');
       const nota = [P.notaPrecio, P.nota && P.nota(state)].filter(Boolean);
-      h = `<h2 class="step__title">Tu ${P.nombre.toLowerCase()}</h2><p class="step__hint">Sumalo al carrito con el resto de tu pedido, o mandalo solo por WhatsApp.</p>
+      if (PANEL) h = `<h2 class="step__title">${esc(P.nombre)} para el pedido</h2><p class="step__hint">Revisalo y pasalo al pedido: queda guardado con su 3D.</p>
+        <ul class="summary">${filas}</ul>
+        <div class="actions"><button type="button" class="btn btn--wide" data-add>Usar en el pedido</button></div>
+        <p class="added" data-added aria-live="polite"></p>`;
+      else h = `<h2 class="step__title">Tu ${P.nombre.toLowerCase()}</h2><p class="step__hint">Sumalo al carrito con el resto de tu pedido, o mandalo solo por WhatsApp.</p>
         <ul class="summary">${filas}<li><span>Total</span><span><strong>${priceText()}</strong></span></li></ul>
         ${nota.map((n) => (n.startsWith('[') ? `<p class="step__note"><span class="placeholder">${esc(n)}</span></p>` : `<p class="step__hint">${esc(n)}</p>`)).join('')}
         <div class="fields">
@@ -326,7 +333,7 @@
     el.prev.disabled = state.step === 0;
     el.next.disabled = !ready(L[state.step]);
     el.next.style.visibility = last ? 'hidden' : '';
-    el.nextBar.textContent = last ? 'Agregar al carrito' : 'Siguiente';
+    el.nextBar.textContent = last ? (PANEL ? 'Usar en el pedido' : 'Agregar al carrito') : 'Siguiente';
     el.nextBar.disabled = !last && !ready(L[state.step]);
     el.prevBar.disabled = state.step === 0;
     el.totals.forEach((t) => { t.textContent = priceText(); });
@@ -352,6 +359,13 @@
   }
   function addToCart() {
     const p = P.precio(state);
+    if (PANEL) {
+      const st = JSON.parse(JSON.stringify(state)); delete st.step; delete st.nota;
+      try { window.opener.postMessage({ tipo: 'decorate-armado', p: pid, st, detalle: detailList(), min: p.min, max: p.max }, location.origin); } catch (e) { /* el panel se cerró */ }
+      const msg = $('[data-added]'); if (msg) msg.textContent = 'Listo: ya está en el pedido. Podés cerrar esta pestaña.';
+      setTimeout(() => window.close(), 700);
+      return;
+    }
     S.Cart.add({
       key: pid + '|' + JSON.stringify(state),
       kind: pid === 'cinto' ? 'cinto' : 'pieza', name: pid === 'cinto' ? (state.tipo === 'decorativo' ? 'Faja a medida' : 'Cinto funcional a medida') : `${P.nombre} a medida`,

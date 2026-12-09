@@ -962,3 +962,7 @@ input[name="precio_final"] { -moz-appearance: textfield; }
 .pn-cambio { display: grid; gap: 10px; margin-top: 4px; padding: 14px; border: 1px solid var(--linea); background: var(--crema-luz); }
 .pn-cambio label { display: grid; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); }
 .pn-cambio__pie { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+.pn-pz__acc { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.pn-pz__acc > .pn-cambio { flex: 1 1 100%; }
+.pn-cambio__t { margin: 0; font-size: 14px; color: var(--tinta); }
+.pn-cambio__piezas { display: flex; flex-wrap: wrap; gap: 8px; }

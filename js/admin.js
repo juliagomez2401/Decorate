@@ -514,7 +514,7 @@
           <h3 class="pn-pz__n">${i.cantidad > 1 ? i.cantidad + ' × ' : ''}${esc(i.nombre)}</h3>
           ${i.dsc ? descHtml(i.dsc) : (i.detalle || []).length ? `<ul class="pn-pz__det">${i.detalle.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
           ${i.mapa && !(i.dsc && !/costado/.test(i.mapa.frase)) ? i.mapa.html : ''}
-          ${i.dsc && window.DT ? `<div data-cambio="${i.k}"><button class="pn-link" type="button" data-cambiar="${i.k}">Se usó otro cuero u otra hebilla</button></div>` : ''}
+          <div class="pn-pz__acc" data-cambio="${i.k}">${i.dsc && window.DT ? `<button class="pn-link" type="button" data-cambiar="${i.k}">Se usó otro cuero u otra hebilla</button>` : ''}<button class="pn-link" type="button" data-armar="${i.k}">${i.ver ? 'Rearmarlo en 3D' : 'Armarlo en 3D'}</button></div>
         </div>
       </li>`).join('');
     abrirHoja(`<div class="pn-ped">
@@ -582,6 +582,10 @@
       const cp = e.target.closest('[data-copiar]');
       if (cp) { const t = cp.dataset.copiar; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => aviso('Link copiado.'), () => prompt('Copialo:', t)); return; }
       if (e.target.closest('[data-taller]')) { imprimirTaller(p); return; }
+      const ar = e.target.closest('[data-armar]');
+      if (ar) { elegirArmar(p, +ar.dataset.armar); return; }
+      const pz = e.target.closest('[data-armar-pieza]');
+      if (pz) { abrirArmador(p, +pz.dataset.k, pz.dataset.armarPieza); return; }
       const cb = e.target.closest('[data-cambiar]');
       if (cb) { formCambio(p, +cb.dataset.cambiar); return; }
       const q = e.target.closest('[data-pago-quitar]');
@@ -670,15 +674,47 @@
       const iCu = det.findIndex((l) => viejos.some((v) => plano(l).startsWith(v)));
       if (iCu > -1) det[iCu] = lineaCu; else det.splice(1, 0, lineaCu);
       if (conHeb && heb) { const iH = det.findIndex((l) => /^hebilla /i.test(l)); const lH = 'Hebilla ' + nombre(D.hebillas, heb).toLowerCase(); if (iH > -1) det[iH] = lH; else det.push(lH); }
-      const nuevos = p.items.map((x, j) => { const y = { ...x }; if (y.armado && y.armado.rearmado) delete y.armado;
-        return j === k ? { ...y, detalle: det, armado: { p: 'cinto', st: nst, cambiado: hoy() } } : y; });
-      // si ya se descontaron los materiales, se rehace con lo que se usó de verdad
-      const yaDesc = etapa(p.estado) >= 1;
-      if (yaDesc) await devolver(p);
-      await guardarPedido(p, { items: nuevos }, 'Cambio guardado. Ya lo ve en su seguimiento.');
-      if (yaDesc) { const x = await descontar(p); if (x) aviso('Cambio guardado.' + x.replace('Se descontaron', 'Se volvieron a descontar'), /No se pudieron/.test(x)); }
+      const nuevos = sinRearmar(p.items).map((x, j) => (j === k ? { ...x, detalle: det, armado: { p: 'cinto', st: nst, cambiado: hoy() } } : x));
+      await guardarItems(p, nuevos, 'Cambio guardado.');
     };
   }
+  // guardar las piezas de un pedido; si ya se descontaron los materiales, se rehace con lo nuevo
+  async function guardarItems(p, nuevos, txt) {
+    const yaDesc = etapa(p.estado) >= 1 && p.estado !== 'cancelado';
+    if (yaDesc) await devolver(p);
+    await guardarPedido(p, { items: nuevos }, txt + (p.seguimiento ? ' Ya lo ve en su seguimiento.' : ''));
+    if (yaDesc) { const x = await descontar(p); if (x) aviso(txt + x.replace('Se descontaron', 'Se volvieron a descontar'), /No se pudieron/.test(x)); }
+  }
+  const sinRearmar = (items) => items.map((x) => { const y = { ...x }; if (y.armado && y.armado.rearmado) delete y.armado; return y; });
+
+  // armar en 3D una pieza que llegó por otro lado (WhatsApp, Instagram, en persona): se abre el armador
+  // en otra pestaña y, al terminar, la pieza vuelve a este pedido con su 3D y su descripción
+  const PIEZAS_N = [['cinto', 'Cinto o faja'], ['tarjetero', 'Tarjetero'], ['porta-lentes', 'Estuche de lentes'], ['portafuego', 'Portafuego'], ['llavero', 'Llavero'], ['pulsera', 'Pulsera'], ['collar', 'Collar']];
+  let armando = null;
+  function elegirArmar(p, k) {
+    const it = p.items[k], a = it.armado;
+    if (a && PIEZAS_3D.includes(a.p)) { abrirArmador(p, k, a.p, a.st); return; }
+    $(`[data-cambio="${k}"]`, cuerpo).innerHTML = `<div class="pn-cambio"><p class="pn-cambio__t">¿Qué pieza es?</p>
+      <div class="pn-cambio__piezas">${PIEZAS_N.map(([id, n]) => `<button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-armar-pieza="${id}" data-k="${k}">${n}</button>`).join('')}</div>
+      <div class="pn-cambio__pie"><button class="pn-link" type="button" data-cambio-no>Cancelar</button></div></div>`;
+    $('[data-cambio-no]', cuerpo).onclick = () => abrir(p.id);
+  }
+  function abrirArmador(p, k, pieza, st) {
+    armando = { id: p.id, k };
+    const url = `${LOCAL ? 'arma.html' : '/arma'}?p=${encodeURIComponent(pieza)}&panel=1${st ? '&st=' + encodeURIComponent(JSON.stringify(st)) : ''}`;
+    const w = window.open(url, '_blank');
+    if (!w) { armando = null; aviso('El navegador no dejó abrir la pestaña del armador. Permití las ventanas emergentes para este sitio.', true); return; }
+    aviso('Armalo en la otra pestaña y tocá «Usar en el pedido» al final.');
+  }
+  window.addEventListener('message', async (e) => {
+    const d = e.data;
+    if (e.origin !== location.origin || !armando || !d || d.tipo !== 'decorate-armado' || !PIEZAS_3D.includes(d.p) || !d.st || typeof d.st !== 'object') return;
+    const { id, k } = armando; armando = null;
+    const p = pedidos.find((x) => x.id === id); if (!p || !p.items[k]) return;
+    const detalle = (Array.isArray(d.detalle) ? d.detalle : []).filter((x) => typeof x === 'string').slice(0, 30).map((x) => x.slice(0, 200));
+    const nuevos = sinRearmar(p.items).map((x, j) => (j === k ? { ...x, detalle, armado: { p: d.p, st: d.st, desde_panel: hoy() } } : x));
+    await guardarItems(p, nuevos, 'Pieza armada en 3D.');
+  });
 
   async function guardarPedido(p, datos, txt = 'Guardado.') {
     try {
