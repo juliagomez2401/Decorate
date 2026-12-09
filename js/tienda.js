@@ -418,7 +418,13 @@
         '@context': 'https://schema.org', '@type': 'Product', name: s.name, description: descr, sku: s.id.toUpperCase(),
         image: s.fotos.slice(0, 4).map(urlFoto), brand: { '@type': 'Brand', name: 'Decora.te' },
         offers: { '@type': 'Offer', url: `https://decorate.com.uy/producto?id=${s.id}`, priceCurrency: 'UYU', price: Math.max(s.min, s.max),
-          availability: agotada(s) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition' },
+          availability: agotada(s) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition',
+          // lo mismo que dice «Cambios y devoluciones»: 7 días para cambiarla por otra pieza o saldo a favor, sin devolver el dinero
+          hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', applicableCountry: 'UY', returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            merchantReturnDays: 7, refundType: ['https://schema.org/ExchangeRefund', 'https://schema.org/StoreCreditRefund'], merchantReturnLink: 'https://decorate.com.uy/cambios-y-devoluciones' },
+          // envío: a domicilio en Montevideo por $200 (retirarla no tiene costo)
+          shippingDetails: { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: 200, currency: 'UYU' },
+            shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'UY', addressRegion: 'UY-MO' } } },
       });
       document.head.appendChild(ld);
       const subName = s.sub && c.subs ? c.subs.find((x) => x.id === s.sub).name : '';
