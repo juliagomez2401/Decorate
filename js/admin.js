@@ -1586,7 +1586,7 @@
   function tarjetaMat(m, cu, i) {
     const k = cu ? 'cuero:' + m.id : m.id, falta = sinStock(), u = unidadMat(m, cu), g = cu ? grupoCuero(m) : m;
     const info = (cu ? [alcanza(m), dura(m, k)] : [dura(m, k)]).filter(Boolean);
-    const foto = cu ? `<span class="pn-mf__img pn-mf__img--cuero" style="background-image:url(img/cuero-${esc(m.id)}-sm.jpg)"></span>`
+    const foto = cu ? `<span class="pn-mf__img pn-mf__img--cuero" style="background-image:url(img/panel/cuero-${esc(m.id)}.jpg), url(img/cuero-${esc(m.id)}.jpg)"></span>`
       : `<span class="pn-mf__img">${fotoDe(m.id) ? `<img src="${fotoDe(m.id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
     return `<article class="pn-mf${poco(m) ? ' es-poco' : ''}${m.en_web === false ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${cu ? 'cueros' : 'materiales'}">
       <button type="button" class="pn-mf__foto" data-ficha="${esc(k)}" aria-label="Abrir la ficha de ${esc(m.nombre)}">${foto}${poco(m) ? `<span class="pn-mf__alerta">${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</span>` : ''}</button>
@@ -1960,7 +1960,7 @@
     abrirHoja(`
       <p class="pn-hoja__cod">${cu ? 'Cuero' : catNombreMat(x.grupo)}</p>
       <h2 id="hoja-t">${esc(x.nombre)}</h2>
-      ${cu ? `<div class="pn-ficha__foto" style="background-image:url(img/cuero-${esc(x.id)}.jpg), url(img/cuero-${esc(x.id)}-sm.jpg)"></div>` : fotoDe(x.id) ? `<div class="pn-ficha__foto pn-ficha__foto--obj"><img src="${fotoDe(x.id)}" alt="" onerror="this.parentNode.remove()"></div>` : ''}
+      ${cu ? `<div class="pn-ficha__foto" style="background-image:url(img/panel/cuero-${esc(x.id)}.jpg), url(img/cuero-${esc(x.id)}.jpg)"></div>` : fotoDe(x.id) ? `<div class="pn-ficha__foto pn-ficha__foto--obj"><img src="${fotoDe(x.id)}" alt="" onerror="this.parentNode.remove()"></div>` : ''}
       <div class="pn-ficha__cifras">
         <div><b>${x.cantidad != null ? cant(x.cantidad) + ' ' + u : '—'}</b><span>Hay</span></div>
         <div><b>${um ? cant(um) + ' ' + u : '—'}</b><span>Se usa por mes</span></div>
