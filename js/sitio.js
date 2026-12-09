@@ -14,6 +14,23 @@
   const range = (min, max) => money(Math.max(min, max));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  /* ---------------- píxel de Meta: mide lo que pasa en la web para los anuncios ---------------- */
+  // solo en decorate.com.uy (no en el panel, ni en las pruebas, ni cuando el panel abre el armador)
+  const PIXEL = '4667209476846366';
+  const qsMeta = new URLSearchParams(location.search);
+  const medir = (/^(www\.)?decorate\.com\.uy$/.test(location.hostname) || qsMeta.has('probar-pixel'))
+    && !qsMeta.has('panel') && !qsMeta.has('ver') && !qsMeta.has('desde') && window.top === window;
+  if (medir) {
+    /* eslint-disable */
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+    /* eslint-enable */
+    window.fbq('init', PIXEL);
+    window.fbq('track', 'PageView');
+  }
+  const pixel = (ev, data) => { if (medir && window.fbq) { try { window.fbq('track', ev, data); } catch (e) { /* sin píxel */ } } };
+  // tocar WhatsApp cuenta como contacto
+  document.addEventListener('click', (e) => { if (e.target.closest('a[href^="https://wa.me/"]')) pixel('Contact'); });
+
   /* ---------------- movimiento ---------------- */
   // las animaciones están siempre activadas (pedido de la dueña)
   const motion = true;
@@ -35,6 +52,7 @@
       if (same) same.qty += item.qty || 1;
       else this.items.push({ ...item, qty: item.qty || 1, uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
       this.save();
+      pixel('AddToCart', { content_name: item.name, content_ids: [item.id || item.kind], content_type: 'product', value: Math.max(item.min, item.max) * (item.qty || 1), currency: 'UYU' });
     },
     remove(uid) { this.items = this.items.filter((i) => i.uid !== uid); this.save(); },
     setQty(uid, q) { const it = this.items.find((i) => i.uid === uid); if (!it) return; it.qty = Math.max(1, Math.min(it.kind === 'stock' && it.unica !== false ? 1 : 20, q)); this.save(); }, // las piezas en stock son únicas
@@ -157,6 +175,7 @@
         <div class="ft__legal">
           <span>© ${year} Decora.te Accesorios</span>
           <span>Hecho a mano en Uruguay</span>
+          <span>Usamos cookies de Meta para medir nuestros anuncios</span>
         </div>
       </div>
     </footer>
@@ -643,7 +662,7 @@
   if (document.readyState === 'complete') setTimeout(pista, 50); else window.addEventListener('load', pista);
 
   /* ---------------- utilidades para las otras páginas ---------------- */
-  window.DTSite = { Cart, money, range, esc, wa, motion, hasGsap, lenis, scrollToEl, openDrawer, introDone, fine, fotoSrc, fotoStock };
+  window.DTSite = { pixel, Cart, money, range, esc, wa, motion, hasGsap, lenis, scrollToEl, openDrawer, introDone, fine, fotoSrc, fotoStock };
 
   // precios del panel (Supabase): el menú se armó antes de que llegaran
   (window.DT_STOCK_LISTO || Promise.resolve()).then(() => {

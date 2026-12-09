@@ -427,6 +427,7 @@
             shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'UY', addressRegion: 'UY-MO' } } },
       });
       document.head.appendChild(ld);
+      S.pixel('ViewContent', { content_name: s.name, content_ids: [s.id], content_type: 'product', value: Math.max(s.min, s.max), currency: 'UYU' });
       const subName = s.sub && c.subs ? c.subs.find((x) => x.id === s.sub).name : '';
       const shots = s.fotos.map((n, i) => `<figure class="pdp__shot${i ? '' : ' is-on'}" data-shot="${i}"><img src="${stockImg(n, i > 0)}" srcset="${stockImg(n)} 760w, ${stockImg(n, false)} 1600w" sizes="(min-width: 900px) 56vw, 100vw" alt="${esc(s.name)}${i ? '' : ''}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}></figure>`).join('');
       const related = STOCK.filter((x) => x.cat === s.cat && x.id !== s.id).slice(0, 4);
@@ -734,6 +735,7 @@
           nombre: st.nombre.trim(), email: st.email.trim().toLowerCase(), telefono: st.telefono.trim(), pago: st.pago, comentarios: st.nota.trim(),
           items, total_min: t.min, total_max: t.max, seguimiento: segui,
         });
+        S.pixel('Purchase', { value: Math.max(t.min, t.max), currency: 'UYU', content_ids: items.map((i) => i.id || i.tipo), content_type: 'product', num_items: items.reduce((a, i) => a + i.cantidad, 0) });
         // el link solo se muestra si la base ya guarda el seguimiento (paso 11 de Supabase)
         let linkSegui = '';
         try { const v = await DTNube.verPedido(segui); if (v && v.codigo) linkSegui = abs((/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'seguimiento.html' : 'seguimiento') + '?c=' + segui); } catch (e) { linkSegui = ''; }

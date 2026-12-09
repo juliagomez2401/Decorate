@@ -231,6 +231,8 @@
     window.parent.postMessage({ tipo: 'decorate-reconstruido', st }, location.origin);
     if (st) VER = st;
   }
+  // para los anuncios: alguien empezó a armar una pieza
+  if (!VER && !PANEL) S.pixel('CustomizeProduct', { content_name: P.nombre || pid, content_ids: [pid] });
   function reconstruir(det) {
     const pl = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
     const meta = det.filter((l) => typeof l === 'string' && !/^nota:/i.test(l)).map(pl);

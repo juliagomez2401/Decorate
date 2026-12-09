@@ -40,3 +40,6 @@ Decorate*.pdf
 herramientas/supabase/04-stock.sql
 herramientas/supabase/generar-04-stock.py
 herramientas/supabase/05-cueros.sql
+
+# el reenviador de redes@ (tiene los mails de Julia y Santiago)
+herramientas/correo-redes/
