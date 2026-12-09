@@ -1030,7 +1030,7 @@
      ========================================================= */
   const GRUPOS_PR = [['cinto', 'Cintos a medida', 'El precio base. Lo de abajo (hebilla, unión, decoración) se suma.'], ['hebilla', 'Hebillas', 'Lo que se suma al cinto según la hebilla.'],
     ['union', 'Uniones', 'Cuando el cinto lleva dos cueros.'], ['deco', 'Decoración del cinto', ''], ['pieza', 'Las demás piezas', 'El «desde» de cada categoría en la web se calcula solo, con el más barato.']];
-  let precios = [], pcVista = 'cobras';
+  let precios = [];
   async function cargarPrecios() { [precios] = await Promise.all([api('precios?select=*&order=orden.asc'), cargarStock()]); }
 
   const marcar = (fila) => { fila.classList.remove('guardado'); void fila.offsetWidth; fila.classList.add('guardado'); };
@@ -1071,57 +1071,13 @@
     } catch (err) { aviso(errorDe(err), true); }
   });
 
-  function pintarMateriales() {
-    const gruposCuero = materiales.filter((m) => m.grupo === 'cuero');
-    const nombreGrupo = (m) => m.nombre.replace(/^Cuero /i, '').replace(/[()]/g, '').replace(/^./, (l) => l.toUpperCase());
-    const sinGrupo = cueros.filter((c) => !c.grupo).length;
-    const fila = (m) => `
-      <div class="pn-fila pn-fila--mat${fotoDe(m.id) ? ' pn-fila--foto' : ''}" data-mat="${esc(m.id)}">
-        ${imgDe(m.id)}
-        <input class="pn-fila__nombre" name="nombre" value="${esc(m.nombre)}" aria-label="Nombre">
-        <label class="pn-monto">$ <input name="costo" type="number" step="any" min="0" inputmode="decimal" value="${Number(m.costo)}" aria-label="Costo de ${esc(m.nombre)}"> <small>/ ${esc(m.unidad)}</small></label>
-        <input class="pn-fila__nota" name="nota" value="${esc(m.nota || '')}" placeholder="Nota" aria-label="Nota">
-      </div>`;
-    const lista = GRUPOS.map(([g, n]) => {
-      const ms = materiales.filter((m) => m.grupo === g); if (!ms.length) return '';
-      return `<div class="pn-pc-grupo"><h2>${n}</h2>${g === 'cuero' ? '<p>Precio por m² de cada grupo. Abajo, en «Cada cuero», elegís a qué grupo va cada uno.</p>' : ''}<div class="pn-tabla">${ms.map(fila).join('')}</div></div>`;
-    }).join('');
-    const cuerosHtml = cueros.length ? `<div class="pn-pc-grupo"><h2>Cada cuero</h2><p>A qué grupo pertenece cada cuero${sinGrupo ? ` · <span class="pn-sin">${sinGrupo} sin definir</span>` : ''}.</p>
-      <div class="pn-cueros">${cueros.map((c) => `
-        <label class="pn-cuero${c.grupo ? '' : ' sin-grupo'}">
-          <span class="pn-cuero__img" style="background-image:url(img/cuero-${esc(c.id)}-sm.jpg)"></span>
-          <span class="pn-cuero__txt">${esc(c.nombre)}
-            <select data-cuero="${esc(c.id)}" aria-label="Grupo de ${esc(c.nombre)}"><option value="">Sin definir</option>${gruposCuero.map((m) => `<option value="${esc(m.id)}" ${m.id === c.grupo ? 'selected' : ''}>${esc(nombreGrupo(m))} · ${money(m.costo)}/m²</option>`).join('')}</select>
-          </span>
-        </label>`).join('')}</div></div>` : '';
-    // los materiales en columnas; cada cuero, a lo ancho abajo
-    $('[data-mat-lista]').innerHTML = `<div class="pn-pc">${lista}</div>` + cuerosHtml.replace('class="pn-pc-grupo"', 'class="pn-pc-grupo pn-pc-grupo--ancho"');
-  }
-  $('[data-mat-lista]').addEventListener('change', async (e) => {
-    const sel = e.target.closest('[data-cuero]');
-    if (sel) {
-      const c = cueros.find((x) => x.id === sel.dataset.cuero);
-      try {
-        await api(`cueros?id=eq.${encodeURIComponent(c.id)}`, { method: 'PATCH', body: JSON.stringify({ grupo: sel.value || null }) });
-        c.grupo = sel.value || null; sel.closest('.pn-cuero').classList.toggle('sin-grupo', !c.grupo); aviso(`${c.nombre}: guardado.`);
-      } catch (err) { aviso(errorDe(err), true); }
-      return;
-    }
-    const fila = e.target.closest('[data-mat]'); if (!fila) return;
-    const m = materiales.find((x) => x.id === fila.dataset.mat), nombre = $('[name=nombre]', fila).value.trim();
-    if (!nombre) { $('[name=nombre]', fila).value = m.nombre; return; }
-    try {
-      const [r] = await api(`materiales?id=eq.${encodeURIComponent(m.id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ nombre, costo: Number($('[name=costo]', fila).value) || 0, nota: $('[name=nota]', fila).value.trim() || null }) });
-      Object.assign(m, r); marcar(fila); aviso(`${m.nombre}: guardado. Los costos se recalcularon.`);
-    } catch (err) { aviso(errorDe(err), true); }
-  });
   $('[data-mat-nuevo]').addEventListener('click', () => {
-    abrirHoja(`<p class="pn-hoja__cod">Precios y costos</p><h2 id="hoja-t">Agregar material</h2>
+    abrirHoja(`<p class="pn-hoja__cod">Materiales</p><h2 id="hoja-t">Agregar material</h2>
       <form data-form-mat>
         <div class="pn-bloque">
           <div class="pn-campos">
             <label class="pn-ancho">Nombre <input name="nombre" required placeholder="Ej.: Hebilla ovalada chica"></label>
-            <label>Tipo <select name="grupo">${GRUPOS.map(([g, n]) => `<option value="${g}">${n}</option>`).join('')}</select></label>
+            <label>Tipo <select name="grupo">${GRUPOS.map(([g, n]) => `<option value="${g}" ${g === mtGrupo ? 'selected' : ''}>${g === 'cuero' ? 'Grupo de precio de cuero' : n}</option>`).join('')}</select></label>
             <label>Se cuenta por <select name="unidad"><option value="unidad">unidad</option><option value="m²">m²</option><option value="metro">metro</option><option value="kg">kg</option></select></label>
             <label>Costo ($) <input name="costo" type="number" step="any" min="0" required></label>
             <label>Nota <input name="nota" placeholder="Opcional"></label>
@@ -1134,15 +1090,9 @@
       const id = f.grupo.value + '-' + f.nombre.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
       try {
         const [r] = await api('materiales', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id, nombre: f.nombre.value.trim(), grupo: f.grupo.value, unidad: f.unidad.value, costo: Number(f.costo.value) || 0, nota: f.nota.value.trim() || null, orden: 1000 }) });
-        materiales.push(r); cerrarHoja(); pintarMateriales(); aviso('Material agregado.');
+        materiales.push(r); if (r.grupo !== 'cuero') mtGrupo = r.grupo; cerrarHoja(); pintarMat(); aviso('Material agregado.');
       } catch (err) { aviso(errorDe(err), true); }
     });
-  });
-  $('[data-pc-tabs]').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-pc]'); if (!b) return;
-    pcVista = b.dataset.pc;
-    $$('[data-pc]').forEach((x) => x.setAttribute('aria-selected', x === b));
-    $$('[data-pc-vista]').forEach((v) => { v.hidden = v.dataset.pcVista !== pcVista; });
   });
 
   /* =========================================================
@@ -1623,58 +1573,116 @@
     return L;
   }
 
+  // los materiales, por tipo; los «cuero-…» de materiales son los grupos de precio (cada cuero cuesta lo que su grupo)
+  let mtGrupo = 'cuero';
+  const MT_GRUPOS = [['cuero', 'Cueros'], ['hebilla', 'Hebillas'], ['herraje', 'Herrajes'], ['dije', 'Dijes'], ['otro', 'Otros']];
+  const COMPRA = { metro: 'Por metro', retazo: 'Solo retazos' };
+  const grupoCuero = (c) => (c.grupo && materiales.find((m) => m.id === c.grupo)) || null;
+  const nombreGrupo = (m) => m.nombre.replace(/^Cuero /i, '').replace(/[()]/g, '').replace(/^./, (l) => l.toUpperCase());
+  const deGrupo = (g) => (g === 'cuero' ? cueros : materiales.filter((m) => m.grupo === g));
+  const unidadMat = (m, cu) => (cu ? 'm²' : m.unidad === 'unidad' ? 'u.' : m.unidad);
+  const porUnidad = (m, cu) => (cu ? 'm²' : m.unidad === 'unidad' ? 'unidad' : m.unidad);
+
+  function tarjetaMat(m, cu, i) {
+    const k = cu ? 'cuero:' + m.id : m.id, falta = sinStock(), u = unidadMat(m, cu), g = cu ? grupoCuero(m) : m;
+    const info = (cu ? [alcanza(m), dura(m, k)] : [dura(m, k)]).filter(Boolean);
+    const foto = cu ? `<span class="pn-mf__img pn-mf__img--cuero" style="background-image:url(img/cuero-${esc(m.id)}-sm.jpg)"></span>`
+      : `<span class="pn-mf__img">${fotoDe(m.id) ? `<img src="${fotoDe(m.id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
+    return `<article class="pn-mf${poco(m) ? ' es-poco' : ''}${m.en_web === false ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${cu ? 'cueros' : 'materiales'}">
+      <button type="button" class="pn-mf__foto" data-ficha="${esc(k)}" aria-label="Abrir la ficha de ${esc(m.nombre)}">${foto}${poco(m) ? `<span class="pn-mf__alerta">${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</span>` : ''}</button>
+      <div class="pn-mf__cuerpo">
+        <h3 class="pn-mf__n"><button type="button" data-ficha="${esc(k)}">${esc(m.nombre)}</button></h3>
+        ${cu && !falta13 ? `<p class="pn-hay__tags"><i class="${m.compra ? 'es-' + m.compra : 'es-sin'}">${COMPRA[m.compra] || 'Sin clasificar'}</i>${m.en_web === false ? '<i class="es-fuera">No está en la web</i>' : ''}</p>` : ''}
+        <dl class="pn-mf__datos">
+          <div><dt>Cuesta</dt><dd>${g ? `${money(Number(g.costo))} <small>/ ${porUnidad(m, cu)}${cu ? ' · ' + esc(nombreGrupo(g)) : ''}</small>` : '<span class="pn-sin">Sin grupo de precio</span>'}</dd></div>
+          ${m.proveedor ? `<div><dt>Se compra en</dt><dd>${esc(m.proveedor)}</dd></div>` : ''}
+        </dl>
+        ${info.length ? `<p class="pn-mf__info">${info.map(esc).join('. ')}.</p>` : ''}
+        <div class="pn-mf__campos">
+          <label><span>Hay</span><span class="pn-mf__in"><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${esc(u)}</small></span></label>
+          <label><span>Avisar con</span><span class="pn-mf__in"><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${esc(u)}</small></span></label>
+        </div>
+      </div>
+    </article>`;
+  }
+
   function pintarMat() {
+    const L = listaCompras(), pend = L.filter((x) => !comprado[x.k]).length;
+    $('[data-nav-comprar]').textContent = pend || '';
+    $('[data-compras-n]').textContent = pend || '';
+    if (!hoja.hidden && $('[data-compras-hoja]', cuerpo)) $('[data-compras-hoja]', cuerpo).innerHTML = htmlCompras();
+
+    const falta = sinStock(), cu = mtGrupo === 'cuero';
+    const tabs = MT_GRUPOS.map(([g, n]) => {
+      const xs = deGrupo(g), p = xs.filter(poco).length; if (!xs.length && g !== mtGrupo) return '';
+      return `<button type="button" role="tab" aria-selected="${g === mtGrupo}" data-mt-grupo="${g}">${n}<small>${xs.length}</small>${p ? `<i class="pn-mt__poco">${p} por terminarse</i>` : ''}</button>`;
+    }).join('');
+    const cuCuenta = (v) => cueros.filter((c) => (v === 'sin' ? !c.compra : c.compra === v)).length;
+    const xs = deGrupo(mtGrupo).filter((c) => !cu || !cuFiltro || (cuFiltro === 'sin' ? !c.compra : cuFiltro === 'fuera' ? c.en_web === false : c.compra === cuFiltro));
+    const gruposCu = materiales.filter((m) => m.grupo === 'cuero'), sinGrupo = cueros.filter((c) => !c.grupo).length;
+    const preciosCu = cu && gruposCu.length ? `<div class="pn-mt-precios">
+        <div class="pn-mt-precios__t"><h2>Precio del cuero por m²</h2><p>Cada cuero cuesta lo que su grupo. El grupo se elige en la ficha de cada cuero.${sinGrupo ? ` <span class="pn-sin">${sinGrupo} sin grupo.</span>` : ''}</p></div>
+        <div class="pn-mt-precios__l">${gruposCu.map((m) => `<label class="pn-mt-precio" data-grupo-costo="${esc(m.id)}"><span>${esc(nombreGrupo(m))}</span>
+          <span class="pn-monto">$ <input name="costo" type="number" step="any" min="0" inputmode="decimal" value="${Number(m.costo)}" aria-label="Precio por m² de ${esc(nombreGrupo(m))}"></span>
+          <small>${cueros.filter((c) => c.grupo === m.id).length} cueros</small></label>`).join('')}</div></div>` : '';
+    $('[data-hay]').innerHTML = (falta ? '<p class="pn-falta"><b>Falta correr en Supabase el SQL del paso 12</b> (12-finanzas-y-taller.sql) para anotar cuánto hay.</p>' : '')
+      + `<div class="pn-tabs pn-tabs--mt" role="tablist" aria-label="Tipo de material">${tabs}</div>`
+      + preciosCu
+      + (cu && !falta13 ? `<div class="pn-tabs pn-tabs--cu" role="tablist" aria-label="Mostrar">${[['', 'Todos', cueros.length], ['metro', 'Por metro', cuCuenta('metro')], ['retazo', 'Solo retazos', cuCuenta('retazo')], ['sin', 'Sin clasificar', cuCuenta('sin')], ['fuera', 'Fuera de la web', cueros.filter((c) => c.en_web === false).length]].map(([v, l, c]) => `<button type="button" role="tab" aria-selected="${cuFiltro === v}" data-cu-filtro="${v}">${l}<small>${c}</small></button>`).join('')}</div>` : '')
+      + `<p class="pn-caja__sub pn-hay__ayuda">Anotá cuánto hay y con cuánto querés que te avise: se guarda solo. Tocá la foto o el nombre para ver la ficha completa.</p>`
+      + `<div class="pn-mfs">${xs.length ? xs.map((m, i) => tarjetaMat(m, cu, i)).join('') : '<p class="pn-ayuda">Ninguno acá todavía.</p>'}</div>`;
+  }
+
+  // la lista de compras: se abre aparte, desde el botón de arriba
+  function htmlCompras() {
     const L = listaCompras(), hechos = L.filter((x) => comprado[x.k]).length;
-    $('[data-nav-comprar]').textContent = L.length - hechos || '';
-    // lo más pedido en los últimos 3 meses, como pista para la próxima compra
     const tres = pedidos.filter((p) => p.estado !== 'cancelado' && String(p.creado) >= new Date(Date.now() - 90 * 864e5).toISOString()).flatMap((p) => p.items || []);
     const topC = contarPor(tres, (i) => cuerosDe(i).map((c) => ({ k: c, n: nombreCuero(c) }))).slice(0, 4);
     const topH = contarPor(tres, (i) => (hebillaDe(i) ? { k: hebillaDe(i), n: nombreHebilla(hebillaDe(i)) } : null)).slice(0, 4);
-    $('[data-compras]').innerHTML = `<div class="pn-caja__t"><h2>Lista de compras</h2>${L.length ? `<span class="pn-caja__n">${hechos} de ${L.length}</span>` : ''}</div>
-      <p class="pn-caja__sub">Lo que piden los pedidos en curso y lo que se está terminando. Tildá lo que ya compraste.</p>
+    return `<p class="pn-caja__sub">Lo que piden los pedidos en curso y lo que se está terminando. Tildá lo que ya compraste.${L.length ? ` <b>${hechos} de ${L.length}</b>.` : ''}</p>
       ${L.length ? `<ul class="pn-compras__l">${L.map((x) => `<li><label class="pn-compra${comprado[x.k] ? ' es-hecho' : ''}"><input type="checkbox" data-comprado="${esc(x.k)}" ${comprado[x.k] ? 'checked' : ''}><span><b>${esc(x.n)}</b><small>${esc(x.que)}${x.para ? ' · para ' + esc(x.para) : ''}</small></span></label></li>`).join('')}</ul>
         ${hechos ? '<button class="pn-link" type="button" data-compras-limpiar>Desmarcar todo</button>' : ''}`
         : '<p class="pn-vacio pn-vacio--chico">No hace falta comprar nada por ahora.</p>'}
       ${topC.length || topH.length ? `<div class="pn-compras__top"><h3 class="pn-bloque__t">Lo más pedido en los últimos 3 meses</h3>
         ${topC.length ? `<p><b>Cueros:</b> ${topC.map((x) => `${esc(x.n)} (${x.c})`).join(', ')}</p>` : ''}${topH.length ? `<p><b>Hebillas:</b> ${topH.map((x) => `${esc(x.n)} (${x.c})`).join(', ')}</p>` : ''}</div>` : ''}`;
-
-    const falta = sinStock();
-    const COMPRA = { metro: 'Por metro', retazo: 'Solo retazos' };
-    const fila = (m, tabla) => { const k = tabla === 'cueros' ? 'cuero:' + m.id : m.id, info = tabla === 'cueros' ? [alcanza(m), dura(m, k)].filter(Boolean).join(' · ') : dura(m, k);
-      return `<div class="pn-hay__f${poco(m) ? ' es-poco' : ''}${m.en_web === false ? ' es-fuera' : ''}" data-hay-fila="${esc(m.id)}" data-tabla="${tabla}">
-        ${tabla === 'cueros' ? `<span class="pn-cuero__img" style="background-image:url(img/cuero-${esc(m.id)}-sm.jpg)"></span>` : `<span class="pn-mini">${fotoDe(m.id) ? `<img src="${fotoDe(m.id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`}
-        <button type="button" class="pn-hay__n" data-ficha="${esc(k)}">${esc(m.nombre)}${tabla === 'cueros' && !falta13 ? `<span class="pn-hay__tags"><i class="${m.compra ? 'es-' + m.compra : 'es-sin'}">${COMPRA[m.compra] || 'Sin clasificar'}</i>${m.en_web === false ? '<i class="es-fuera">No está en la web</i>' : ''}</span>` : ''}${poco(m) ? `<small>${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</small>` : ''}${info ? `<small class="pn-hay__info">${esc(info)}</small>` : ''}</button>
-        <label class="pn-monto"><small>Hay</small><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small class="pn-hay__u">${esc(tabla === 'cueros' ? 'm²' : m.unidad === 'unidad' ? 'u.' : m.unidad)}</small></label>
-        <label class="pn-monto"><small>Avisar con</small><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"></label>
-      </div>`; };
-    const cuCuenta = (v) => cueros.filter((c) => (v === 'sin' ? !c.compra : c.compra === v)).length;
-    const cuVis = cueros.filter((c) => !cuFiltro || (cuFiltro === 'sin' ? !c.compra : cuFiltro === 'fuera' ? c.en_web === false : c.compra === cuFiltro));
-    const grupos = [['Cueros', cuVis, 'cueros'], ...GRUPOS.filter(([g]) => g !== 'cuero').map(([g, n]) => [n, materiales.filter((m) => m.grupo === g), 'materiales'])].filter(([, xs]) => xs.length);
-    $('[data-hay]').innerHTML = (falta ? '<p class="pn-falta"><b>Falta correr en Supabase el SQL del paso 12</b> (12-finanzas-y-taller.sql) para anotar cuánto hay.</p>' : '')
-      + '<p class="pn-caja__sub pn-hay__ayuda">Anotá cuánto hay de cada cosa y con cuánto querés que te avise. Se guarda solo.</p>'
-      + grupos.map(([n, xs, t]) => `<div class="pn-hay"><h2>${n}${xs.filter(poco).length ? ` <small>${xs.filter(poco).length} por terminarse</small>` : ''}</h2>
-        ${t === 'cueros' && !falta13 ? `<div class="pn-tabs pn-tabs--cu" role="tablist">${[['', 'Todos', cueros.length], ['metro', 'Por metro', cuCuenta('metro')], ['retazo', 'Solo retazos', cuCuenta('retazo')], ['sin', 'Sin clasificar', cuCuenta('sin')], ['fuera', 'Fuera de la web', cueros.filter((c) => c.en_web === false).length]].map(([v, l, c]) => `<button type="button" role="tab" aria-selected="${cuFiltro === v}" data-cu-filtro="${v}">${l}<small>${c}</small></button>`).join('')}</div>` : ''}
-        <div class="pn-hay__l">${xs.length ? xs.map((m) => fila(m, t)).join('') : '<p class="pn-ayuda">Ninguno acá todavía.</p>'}</div></div>`).join('');
-    pintarConsumo();
   }
+  function guardarComprado() { try { localStorage.setItem(COMPRADO, JSON.stringify(comprado)); } catch (err) { /* sin almacenamiento */ } pintarMat(); }
+  $('[data-compras-abrir]').addEventListener('click', () => {
+    abrirHoja(`<p class="pn-hoja__cod">Materiales</p><h2 id="hoja-t">Lista de compras</h2><div data-compras-hoja>${htmlCompras()}</div>
+      <div class="pn-pie"><button class="pn-btn" type="button" data-compras-copiar>Copiar la lista</button></div>`);
+    cuerpo.onchange = (e) => { const c = e.target.closest('[data-comprado]'); if (!c) return; if (c.checked) comprado[c.dataset.comprado] = 1; else delete comprado[c.dataset.comprado]; guardarComprado(); };
+    cuerpo.onclick = (e) => {
+      if (e.target.closest('[data-compras-limpiar]')) { comprado = {}; guardarComprado(); return; }
+      if (!e.target.closest('[data-compras-copiar]')) return;
+      const L = listaCompras().filter((x) => !comprado[x.k]);
+      if (!L.length) { aviso('La lista está vacía.'); return; }
+      const t = 'Para comprar:\n' + L.map((x) => `- ${x.n}: ${x.que}${x.para ? ' (' + x.para + ')' : ''}`).join('\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => aviso('Lista copiada: pegala en WhatsApp o en tus notas.'), () => prompt('Copiá la lista:', t));
+    };
+  });
   $('[data-vista="materiales"]').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-mt-grupo]'); if (t) { mtGrupo = t.dataset.mtGrupo; pintarMat(); return; }
     const fi = e.target.closest('[data-cu-filtro]'); if (fi) { cuFiltro = fi.dataset.cuFiltro; pintarMat(); return; }
     const b = e.target.closest('[data-ficha]'); if (b && !falta13) abrirFicha(b.dataset.ficha);
   });
   $('[data-consumo]').addEventListener('change', async (e) => {
     const i = e.target.closest('[data-consumo-id]'); if (!i) return;
     const x = consumo.find((c) => c.id === i.dataset.consumoId), v = i.value === '' ? null : Math.max(0, Number(i.value));
-    try { await api(`consumo?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify({ [i.name]: v }) }); x[i.name] = v; marcar(i); aviso(`${x.nombre}: guardado.`); pintarMat(); }
+    try { await api(`consumo?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify({ [i.name]: v }) }); x[i.name] = v; marcar(i); aviso(`${x.nombre}: guardado.`); }
     catch (err) { aviso(errorDe(err), true); }
   });
-  $('[data-compras]').addEventListener('change', (e) => {
-    const c = e.target.closest('[data-comprado]'); if (!c) return;
-    if (c.checked) comprado[c.dataset.comprado] = 1; else delete comprado[c.dataset.comprado];
-    try { localStorage.setItem(COMPRADO, JSON.stringify(comprado)); } catch (err) { /* sin almacenamiento */ }
-    pintarMat();
-  });
-  $('[data-compras]').addEventListener('click', (e) => { if (e.target.closest('[data-compras-limpiar]')) { comprado = {}; try { localStorage.removeItem(COMPRADO); } catch (err) { /* sin almacenamiento */ } pintarMat(); } });
   $('[data-hay]').addEventListener('change', async (e) => {
+    const gc = e.target.closest('[data-grupo-costo]');
+    if (gc) {
+      const m = materiales.find((x) => x.id === gc.dataset.grupoCosto), v = e.target.value;
+      if (v === '') { e.target.value = Number(m.costo); return; }
+      try {
+        const [r] = await api(`materiales?id=eq.${encodeURIComponent(m.id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ costo: Math.max(0, Number(v)) || 0 }) });
+        Object.assign(m, r); pintarMat(); const g2 = $(`[data-grupo-costo="${CSS.escape(m.id)}"]`); if (g2) marcar(g2);
+        aviso(`${nombreGrupo(m)}: ${money(Number(m.costo))} el m². Los costos se recalcularon.`);
+      } catch (err) { aviso(errorDe(err), true); }
+      return;
+    }
     const fila = e.target.closest('[data-hay-fila]'); if (!fila) return;
     const t = fila.dataset.tabla, m = (t === 'cueros' ? cueros : materiales).find((x) => x.id === fila.dataset.hayFila);
     const v = (n) => { const x = $(`[name=${n}]`, fila).value; return x === '' ? null : Math.max(0, Number(x)); };
@@ -1692,12 +1700,6 @@
       const f2 = $(`[data-hay-fila="${CSS.escape(m.id)}"][data-tabla="${t}"]`); if (f2) marcar(f2);
       aviso(`${m.nombre}: guardado.`);
     } catch (err) { aviso(errorDe(err), true); }
-  });
-  $('[data-compras-copiar]').addEventListener('click', () => {
-    const L = listaCompras().filter((x) => !comprado[x.k]);
-    if (!L.length) { aviso('La lista está vacía.'); return; }
-    const t = 'Para comprar:\n' + L.map((x) => `- ${x.n}: ${x.que}${x.para ? ' (' + x.para + ')' : ''}`).join('\n');
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => aviso('Lista copiada: pegala en WhatsApp o en tus notas.'), () => prompt('Copiá la lista:', t));
   });
 
   /* =========================================================
@@ -1958,11 +1960,12 @@
     abrirHoja(`
       <p class="pn-hoja__cod">${cu ? 'Cuero' : catNombreMat(x.grupo)}</p>
       <h2 id="hoja-t">${esc(x.nombre)}</h2>
-      ${cu ? `<div class="pn-ficha__foto" style="background-image:url(img/cuero-${esc(x.id)}-sm.jpg)"></div>` : ''}
+      ${cu ? `<div class="pn-ficha__foto" style="background-image:url(img/cuero-${esc(x.id)}.jpg), url(img/cuero-${esc(x.id)}-sm.jpg)"></div>` : fotoDe(x.id) ? `<div class="pn-ficha__foto pn-ficha__foto--obj"><img src="${fotoDe(x.id)}" alt="" onerror="this.parentNode.remove()"></div>` : ''}
       <div class="pn-ficha__cifras">
         <div><b>${x.cantidad != null ? cant(x.cantidad) + ' ' + u : '—'}</b><span>Hay</span></div>
         <div><b>${um ? cant(um) + ' ' + u : '—'}</b><span>Se usa por mes</span></div>
         <div><b>${x.minimo != null ? cant(x.minimo) + ' ' + u : '—'}</b><span>Avisa con</span></div>
+        <div><b>${(cu ? grupoCuero(x) : x) ? money(Number((cu ? grupoCuero(x) : x).costo)) : '—'}</b><span>Cuesta ${cu ? 'el m²' : x.unidad === 'unidad' ? 'cada una' : 'el ' + esc(x.unidad)}</span></div>
       </div>
       ${cu && alcanza(x) ? `<p class="pn-ficha__alc">${esc(alcanza(x))}.${dura(x, k) ? ' ' + esc(dura(x, k)) + '.' : ''}</p>` : dura(x, k) ? `<p class="pn-ficha__alc">${esc(dura(x, k))}.</p>` : ''}
       <form data-form-ficha>
@@ -1976,7 +1979,14 @@
             <label>Grupo de precio <select name="grupo"><option value="">Sin definir</option>${grupos.map((m) => `<option value="${esc(m.id)}" ${m.id === x.grupo ? 'selected' : ''}>${esc(m.nombre)} · ${money(m.costo)}/m²</option>`).join('')}</select></label>
             <label class="pn-ancho">Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: en Greco lo tienen solo en negro y suela"></label>
           </div>
-        </div>` : ''}
+        </div>` : `<div class="pn-bloque">
+          <h3 class="pn-bloque__t">Datos</h3>
+          <div class="pn-campos">
+            <label class="pn-ancho">Nombre <input name="nombre" required maxlength="80" value="${esc(x.nombre)}"></label>
+            <label>Cuesta ($ por ${esc(x.unidad)}) <input name="costo" type="number" step="any" min="0" inputmode="decimal" value="${Number(x.costo)}"></label>
+            <label>Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: dónde se compra"></label>
+          </div>
+        </div>`}
         <div class="pn-bloque">
           <h3 class="pn-bloque__t">Anotar un movimiento</h3>
           <div class="pn-pago-nuevo pn-pago-nuevo--mov">
@@ -1992,7 +2002,7 @@
           ${ms.length ? `<ul class="pn-movs">${ms.slice(0, 60).map((m) => `<li><span class="pn-movs__t pn-movs__t--${m.tipo}">${TIPO_MOV[m.tipo]}</span><span>${fecha(m.fecha)}${m.pedido_id ? ` · <button class="pn-link" type="button" data-abrir-ped="${m.pedido_id}">${codigo(m.pedido_id)}</button>` : ''}${m.gasto_id ? ' · con su gasto' : ''}${m.nota ? ' · ' + esc(m.nota) : ''}</span><b class="${m.cantidad < 0 ? 'es-menos' : 'es-mas'}">${m.cantidad > 0 ? '+' : '−'}${cant(Math.abs(m.cantidad))} ${u}</b><button type="button" class="pn-mat__x" data-ficha-quitar="${m.id}" aria-label="Borrar movimiento">×</button></li>`).join('')}</ul>`
             : '<p class="pn-ayuda">Todavía no hay movimientos.</p>'}
         </div>
-        ${cu ? '<div class="pn-pie"><button class="pn-btn" type="submit">Guardar la ficha</button></div>' : ''}
+        <div class="pn-pie"><button class="pn-btn" type="submit">Guardar la ficha</button></div>
       </form>`);
     const f = $('[data-form-ficha]', cuerpo);
     if (cu) {
@@ -2005,6 +2015,15 @@
           await api(`cueros?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify(datos) });
           Object.assign(x, datos); pintarMat(); abrirFicha(k);
           aviso(`${x.nombre}: guardado.${x.en_web ? '' : ' Ya no aparece en «Armá el tuyo».'}`);
+        } catch (err) { aviso(errorDe(err), true); }
+      });
+    } else {
+      f.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const datos = { nombre: f.nombre.value.trim() || x.nombre, costo: Math.max(0, Number(f.costo.value)) || 0, nota: f.nota.value.trim() || null };
+        try {
+          const [r] = await api(`materiales?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) });
+          Object.assign(x, r); pintarMat(); quieto = true; abrirFicha(k); aviso(`${x.nombre}: guardado. Los costos se recalcularon.`);
         } catch (err) { aviso(errorDe(err), true); }
       });
     }
@@ -2059,7 +2078,7 @@
       else if (v === 'ventas') { await cargarVentas(); pintarVentas(); }
       else if (v === 'materiales') { await cargarMat(); pintarMat(); }
       else if (v === 'tienda') { await cargarStock(); pintarStock(); }
-      else { await cargarPrecios(); pintarPrecios(); pintarMateriales(); }
+      else { await cargarPrecios(); try { await cargarTaller(); } catch (e) { /* sin el paso 13 */ } pintarPrecios(); pintarConsumo(); }
     } catch (err) {
       aviso(/42P01|does not exist|404/.test(String(err.message)) ? (v === 'precios' ? 'Falta correr en Supabase el SQL del paso 6 (06-precios.sql).' : v === 'tienda' ? 'Falta correr en Supabase el SQL del paso 4 (04-stock.sql).' : 'Falta correr en Supabase el SQL del paso 12 (12-finanzas-y-taller.sql).') : errorDe(err), true);
     }

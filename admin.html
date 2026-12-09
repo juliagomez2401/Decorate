@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/admin.css?v=23">
+  <link rel="stylesheet" href="css/admin.css?v=25">
 </head>
 <body data-seccion="cargando">
   <!-- celular: barra de arriba con el logo -->
@@ -166,16 +166,10 @@
     <!-- materiales: lo que hay en el taller y la lista de compras -->
     <section class="pn-sec" data-vista="materiales" hidden>
       <header class="pn-top">
-        <div class="pn-top__t"><p class="pn-top__fecha">Lo que hay en el taller</p><h1>Materiales</h1></div>
-        <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-compras-copiar>Copiar la lista</button></div>
+        <div class="pn-top__t"><p class="pn-top__fecha">Lo que hay en el taller y lo que cuesta</p><h1>Materiales</h1></div>
+        <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-compras-abrir>Lista de compras<small class="pn-btn__n" data-compras-n></small></button><button class="pn-btn" type="button" data-mat-nuevo>Agregar material</button></div>
       </header>
-      <div class="pn-mt">
-        <div class="pn-mt__izq">
-          <div class="pn-caja pn-compras" data-compras></div>
-          <div class="pn-caja" data-consumo hidden></div>
-        </div>
-        <div data-hay></div>
-      </div>
+      <div data-hay></div>
     </section>
 
     <!-- tienda: las piezas a la venta -->
@@ -191,25 +185,19 @@
       </div>
     </section>
 
-    <!-- precios de venta del armador y costos de materiales, lado a lado -->
+    <!-- precios de venta del armador, y cuánto cuero lleva cada pieza -->
     <section class="pn-sec" data-vista="precios" hidden>
       <header class="pn-top">
-        <div class="pn-top__t"><p class="pn-top__fecha">Se guarda solo al cambiar un número</p><h1>Precios y costos</h1></div>
+        <div class="pn-top__t"><p class="pn-top__fecha">Se guarda solo al cambiar un número</p><h1>Precios</h1></div>
         <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-subir-precios>Subir precios un %</button></div>
       </header>
-      <div class="pn-tabs pn-tabs--pc" role="tablist" data-pc-tabs>
-        <button type="button" role="tab" data-pc="cobras" aria-selected="true">Lo que cobrás</button>
-        <button type="button" role="tab" data-pc="cuesta" aria-selected="false">Lo que te cuesta</button>
-      </div>
-      <div class="pn-pc-dos">
-        <div class="pn-pc-lado" data-pc-vista="cobras">
-          <div class="pn-pc-lado__t"><h2>Lo que cobrás</h2><p>Lo que paga el cliente por lo que arma en «Armá el tuyo». Las piezas de la tienda tienen su precio en cada pieza.</p></div>
+      <div class="pn-pc-dos pn-pc-dos--consumo">
+        <div class="pn-pc-lado">
+          <div class="pn-pc-lado__t"><h2>Lo que cobrás</h2><p>Lo que paga el cliente por lo que arma en «Armá el tuyo». Las piezas de la tienda tienen su precio en cada pieza. Lo que te cuesta cada material está en Materiales.</p></div>
           <div data-pr-lista></div>
         </div>
-        <div class="pn-pc-lado" data-pc-vista="cuesta">
-          <div class="pn-pc-lado__t"><h2>Lo que te cuesta</h2><p>Lo que te cuesta cada material: de acá sale cuánto ganás con cada pieza.</p></div>
-          <div data-mat-lista></div>
-          <button class="pn-btn pn-btn--borde" type="button" data-mat-nuevo>Agregar material</button>
+        <div class="pn-pc-lado">
+          <div class="pn-caja" data-consumo hidden></div>
         </div>
       </div>
     </section>
@@ -229,6 +217,6 @@
   <div class="pn-aviso" data-aviso role="status" aria-live="polite"></div>
 
   <script src="js/datos.js?v=45"></script>
-  <script src="js/admin.js?v=29"></script>
+  <script src="js/admin.js?v=30"></script>
 </body>
 </html>

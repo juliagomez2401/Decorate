@@ -436,7 +436,6 @@ body[data-seccion="entrar"] .pn, body[data-seccion="clave"] .pn, body[data-secci
 .pn-fila input.pn-fila__nombre:focus { outline: 0; border-bottom-color: var(--cognac); }
 .pn-fila.guardado { animation: pn-ok 1.2s ease; }
 @keyframes pn-ok { 0% { background: rgba(79, 107, 58, .14); } 100% { background: transparent; } }
-[data-mat-nuevo] { margin-top: 26px; }
 
 /* cada cuero y su grupo */
 .pn-cueros { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 28px; margin-top: 10px; border-top: 1px solid var(--linea-f); }
@@ -967,3 +966,70 @@ input[name="precio_final"] { -moz-appearance: textfield; }
 .pn-cambio__t { margin: 0; font-size: 14px; color: var(--tinta); }
 .pn-cambio__piezas { display: flex; flex-wrap: wrap; gap: 8px; }
 .pn-unica { margin-top: 14px; }
+
+/* ---------- Materiales: una ficha grande por material ---------- */
+.pn-btn__n:not(:empty) { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 10px; padding: 0 5px; background: var(--caoba); color: var(--crema-luz); border-radius: 10px; font-size: 11px; letter-spacing: 0; }
+.pn-tabs--mt { gap: 30px; margin-bottom: 22px; }
+.pn-tabs--mt button { padding: 12px 0 13px; font-family: var(--serif); font-size: 24px; font-weight: 400; letter-spacing: 0; }
+.pn-tabs--mt button small { font-family: var(--sans); font-size: 12px; font-weight: 600; }
+.pn-mt__poco { display: block; font-family: var(--sans); font-style: normal; font-size: 11px; font-weight: 600; color: var(--caoba); }
+.pn-tabs--cu { margin-bottom: 14px; }
+.pn-mt-precios { display: grid; gap: 14px; margin-bottom: 26px; padding: 18px 20px; background: var(--papel); border: 1px solid var(--linea); }
+.pn-mt-precios__t h2 { font-size: 20px; font-weight: 400; }
+.pn-mt-precios__t p { margin: 4px 0 0; font-size: 13.5px; color: var(--suave); }
+.pn-mt-precios__l { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.pn-mt-precio { display: grid; gap: 6px; padding: 12px 14px; background: var(--fondo); font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--tinta); }
+.pn-mt-precio .pn-monto input { width: 100%; min-height: 40px; }
+.pn-mt-precio small { font-size: 12px; color: var(--suave); font-weight: 400; }
+.pn-mt-precio.guardado { animation: pn-ok 1.2s ease; }
+@media (min-width: 1000px) { .pn-mt-precios { grid-template-columns: minmax(220px, 300px) 1fr; align-items: center; gap: 24px; } }
+
+.pn-mfs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+.pn-mf { display: grid; grid-template-rows: auto 1fr; background: var(--papel); border: 1px solid var(--linea); animation: pn-sube .5s var(--ease) both; animation-delay: calc(min(var(--i, 0), 12) * 35ms); transition: box-shadow .35s var(--ease), border-color .3s; }
+.pn-mf:hover { box-shadow: 0 18px 40px -26px rgba(28, 16, 10, .45); }
+.pn-mf.es-poco { border-color: rgba(90, 43, 30, .45); }
+.pn-mf.es-fuera .pn-mf__img--cuero { opacity: .6; }
+.pn-mf.guardado { animation: pn-ok 1.2s ease; }
+.pn-mf__foto { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--crema-luz); }
+.pn-mf__img { display: grid; place-items: center; width: 100%; height: 100%; transition: transform .6s var(--ease); }
+.pn-mf__img img { max-width: 62%; max-height: 78%; object-fit: contain; }
+.pn-mf__img--cuero { background: var(--hueco) center / cover; }
+.pn-mf__foto:hover .pn-mf__img { transform: scale(1.04); }
+.pn-mf__alerta { position: absolute; left: 10px; top: 10px; padding: 4px 9px; background: var(--caoba); color: var(--crema-luz); font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.pn-mf__cuerpo { display: grid; align-content: start; gap: 10px; padding: 16px 18px 18px; }
+.pn-mf__n { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 400; line-height: 1.2; }
+.pn-mf__n button { text-align: left; }
+.pn-mf__n button:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.pn-mf .pn-hay__tags { margin: -2px 0 0; }
+.pn-mf__datos { display: grid; gap: 6px; margin: 0; padding: 10px 0; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }
+.pn-mf__datos div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pn-mf__datos dt { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
+.pn-mf__datos dd { margin: 0; font-size: 15px; font-weight: 500; text-align: right; }
+.pn-mf__datos dd small { font-size: 12.5px; font-weight: 400; color: var(--suave); }
+.pn-mf__info { margin: 0; font-size: 13px; color: var(--suave); }
+.pn-mf__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; }
+.pn-mf__campos label { display: grid; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
+.pn-mf__in { display: flex; align-items: center; gap: 6px; }
+.pn-mf__in input { min-height: 44px; font-size: 17px; }
+.pn-mf__in small { min-width: 22px; font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 500; }
+
+.pn-ficha__foto { height: 200px; }
+.pn-ficha__foto--obj { display: grid; place-items: center; background: var(--crema-luz); }
+.pn-ficha__foto--obj img { max-height: 160px; max-width: 70%; object-fit: contain; }
+.pn-ficha__cifras { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 560px) { .pn-ficha__cifras { grid-template-columns: repeat(4, 1fr); } }
+
+/* ---------- Precios: lo que cobrás y, al lado, cuánto cuero lleva cada pieza ---------- */
+.pn-pc-dos--consumo .pn-pc-lado__t h2 { display: block; }
+@media (min-width: 1300px) { .pn-pc-dos--consumo { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); } }
+.pn-tabs--mt { align-items: flex-start; }
+[data-compras-hoja] > .pn-caja__sub:first-child { margin-top: 10px; }
+@media (max-width: 699px) {
+  .pn-tabs--mt { gap: 22px; margin-bottom: 16px; }
+  .pn-tabs--mt button { font-size: 20px; }
+  .pn-mt-precios { padding: 14px; }
+  .pn-mt-precios__l { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .pn-mt-precio { padding: 10px 8px; font-size: 13px; }
+  .pn-mt-precio .pn-monto { gap: 3px; }
+  .pn-mt-precio .pn-monto input { padding: 6px; font-size: 15px; }
+}
