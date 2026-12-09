@@ -506,7 +506,7 @@
     const items = (p.items || []).map((i, k) => ({ ...i, k, foto: seguro(i.foto), link: seguro(i.link), ver: ver3d(i.armado), mapa: mapaCueros(i), dsc: descripcion(i, p) })).map((i) => `
       <li class="pn-pz${i.ver ? ' pn-pz--3d' : ' pn-pz--foto'}">
         <div class="pn-pz__ver">
-          ${i.ver ? `<iframe src="${esc(i.ver)}" title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Ver en 3D grande</a>`
+          ${i.ver ? `<iframe src="${esc(i.ver)}" data-ver-k="${i.k}" title="${esc(i.nombre)} en 3D" loading="lazy"></iframe><span class="pn-item__giro">Arrastrá para girarlo</span><a class="pn-item__grande" href="${esc(i.ver)}" target="_blank" rel="noopener">Ver en 3D grande</a>`
             : i.foto ? `<a href="${esc(i.foto)}" target="_blank" rel="noopener"><img src="${esc(i.foto)}" alt="${esc(i.nombre)}"></a>` : ''}
         </div>
         <div class="pn-pz__info">
@@ -604,6 +604,7 @@
       if (await moverA(p, b.dataset.estado, datosDe(f, p, pg))) abrir(p.id);
     });
     pintarMatPedido(p);
+    portadas(p);
     const cancelar = $('[data-cancelar]', cuerpo);
     if (cancelar) cancelar.addEventListener('click', async () => { if (confirm('¿Cancelar este pedido?')) await guardarPedido(p, { ...datosDe(f, p, pg), estado: 'cancelado' }); });
     $('[data-borrar]', cuerpo).addEventListener('click', async () => {
@@ -678,6 +679,31 @@
       await guardarItems(p, nuevos, 'Cambio guardado.');
     };
   }
+  // la portada del pedido: si la pieza se armó o se cambió en el panel, la foto se saca del 3D
+  // (el armador, en el recuadro del pedido, la saca y la sube; acá se guarda en el pedido)
+  let fotosPend = [];
+  const fotoVieja = (i) => i.armado && PIEZAS_3D.includes(i.armado.p) && !i.armado.foto_ok && (!seguro(i.foto) || i.armado.cambiado || i.armado.desde_panel);
+  function portadas(p) {
+    (p.items || []).forEach((i, k) => {
+      if (!fotoVieja(i)) return;
+      const fr = $(`iframe[data-ver-k="${k}"]`, cuerpo); if (!fr) return;
+      fotosPend = fotosPend.filter((x) => !(x.id === p.id && x.k === k)).concat([{ id: p.id, k, fr }]);
+    });
+  }
+  window.addEventListener('message', async (e) => {
+    const d = e.data; if (e.origin !== location.origin || !d) return;
+    // el 3D del pedido avisa que está listo: se le pide la foto
+    if (d.tipo === 'decorate-ver-listo') { const x = fotosPend.find((y) => y.fr.contentWindow === e.source); if (x && !x.pedida) { x.pedida = true; e.source.postMessage({ tipo: 'decorate-foto', k: x.k }, location.origin); } return; }
+    if (d.tipo !== 'decorate-foto-lista') return;
+    const x = fotosPend.find((y) => y.pedida && y.fr.contentWindow === e.source && y.k === d.k); if (!x) return;
+    fotosPend = fotosPend.filter((y) => y !== x);
+    const url = seguro(d.url); if (!url || !url.startsWith(URL_ + '/storage/v1/object/public/pedidos/')) return;
+    const p = pedidos.find((y) => y.id === x.id); if (!p || !p.items[x.k] || !fotoVieja(p.items[x.k])) return;
+    const nuevos = sinRearmar(p.items).map((it, j) => (j === x.k ? { ...it, foto: url, armado: { ...p.items[x.k].armado, rearmado: undefined, foto_ok: true } } : it));
+    try { const [r] = await api(`pedidos?id=eq.${p.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ items: nuevos }) }); Object.assign(p, r); completar(p); pintar(); }
+    catch (er) { /* queda para la próxima vez que se abra */ }
+  });
+
   // guardar las piezas de un pedido; si ya se descontaron los materiales, se rehace con lo nuevo
   async function guardarItems(p, nuevos, txt) {
     const yaDesc = etapa(p.estado) >= 1 && p.estado !== 'cancelado';

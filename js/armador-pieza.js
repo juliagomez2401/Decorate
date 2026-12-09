@@ -432,6 +432,20 @@
   render(true);
   // modo «ver»: el 3D ocupa toda la ventana; se avisa para que se acomode al tamaño
   if (VER) setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+  // modo «ver» dentro del panel: si el panel la pide, saca la foto de la pieza (la portada del pedido) y la sube
+  if (VER && window.parent !== window) window.addEventListener('message', async (e) => {
+    if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.tipo !== 'decorate-foto') return;
+    const responder = (url) => window.parent.postMessage({ tipo: 'decorate-foto-lista', k: e.data.k, url }, location.origin);
+    try {
+      const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+      if (document.readyState !== 'complete') await new Promise((r) => window.addEventListener('load', r, { once: true }));
+      for (let i = 0; i < 30 && !(view && view.snapshot(400)); i++) await espera(300);
+      await espera(1500);   // que terminen de cargar las texturas del cuero y la hebilla
+      const d = view && view.snapshot(400);
+      responder(d && window.DTNube ? await window.DTNube.subirFoto(d) : null);
+    } catch (er) { responder(null); }
+  });
+  if (VER && window.parent !== window) window.parent.postMessage({ tipo: 'decorate-ver-listo' }, location.origin);
 
   // guía "¿Cómo se usa?": abierta la primera vez que alguien entra; después queda cerrada
   const guia = document.querySelector('[data-guia]');
