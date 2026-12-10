@@ -1506,8 +1506,16 @@
       if (pieza === 'Pulsera') { const t = st.talle || (det.match(/talle (XS|S|M|L|XL|Regulable)/i) || [])[1]; if (!t) return null;
         return /regulable/i.test(t) ? { k: 'p-reg', n: 'Pulsera regulable', c } : { k: 'p-' + t.toUpperCase(), n: `Pulsera, ${PULS[t.toUpperCase()] || t}`, c }; }
       const sk = i.tipo === 'stock' && (stock || []).find((x) => x.id === i.id);
-      const cm = st.tipo === 'funcional' ? parseInt(st.medida, 10) : sk && sk.largo ? +sk.largo : parseInt(st.talle || (det.match(/talle (\d+)/i) || [])[1] || (det.match(/medida (\d+)/i) || [])[1], 10);
-      return cm ? { k: pieza + r5(cm), n: `${pieza}, ${r5(cm)} cm`, c } : st.medida === 'nose' || st.talle === 'nose' || /a confirmar/i.test(det) ? { k: pieza + '?', n: `${pieza}, no sabe la medida`, c } : null; });
+      // en cm (medida del cinto funcional o largo de la pieza de la tienda) o en talle (fajas y cintos por talle)
+      let v = 0, cm = false;
+      if (st.tipo === 'funcional' && parseInt(st.medida, 10)) { v = parseInt(st.medida, 10); cm = true; }
+      else if (sk && +sk.largo) { v = +sk.largo; cm = true; }
+      else v = parseInt((st.talle !== 'nose' && st.talle) || (det.match(/talle (\d+)/i) || [])[1], 10) || 0;
+      if (!v && (det.match(/medida (\d+)/i) || [])[1]) { v = +det.match(/medida (\d+)/i)[1]; cm = true; }
+      // si no la sabía al pedir, la que se confirmó después por WhatsApp
+      if (!v && i.p && i.p.medida_ok) { const n = String(i.p.medida_ok).match(/\d+/); if (n) { v = +n[0]; cm = /cm/i.test(i.p.medida_ok) && !/talle/i.test(i.p.medida_ok); } }
+      if (v) { const x = cm ? r5(v) : v; return { k: pieza + (cm ? 'cm' : 't') + x, n: cm ? `${pieza}, ${x} cm` : `${pieza}, talle ${x}`, c }; }
+      return st.medida === 'nose' || st.talle === 'nose' || /a confirmar/i.test(det) ? { k: pieza + '?', n: `${pieza}, medida sin anotar`, c } : null; });
     const colores = contarPor(armados, (i) => (cuerosDe(i).length > 1 ? { k: 'dos', n: 'Dos colores' } : cuerosDe(i).length ? { k: 'uno', n: 'Un solo color' } : null));
     const combos = contarPor(armados.filter((i) => cuerosDe(i).length > 1), (i) => { const [a, b] = cuerosDe(i); const par = [a, b].sort(); return { k: par.join('+'), n: `${nombreCuero(par[0])} y ${nombreCuero(par[1]).toLowerCase()}` }; });
 
