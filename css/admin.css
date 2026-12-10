@@ -259,8 +259,8 @@ body[data-seccion="entrar"] .pn, body[data-seccion="clave"] .pn, body[data-secci
 @media (min-width: 1200px) { .pn-grilla { grid-template-columns: repeat(4, 1fr); gap: 30px 18px; } }
 @media (min-width: 1500px) { .pn-grilla { grid-template-columns: repeat(5, 1fr); } }
 .pn-pieza { display: grid; gap: 4px; align-content: start; text-align: left; animation: pn-sube .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
-.pn-pieza__img { position: relative; aspect-ratio: 4 / 3; background: var(--hueco); overflow: hidden; margin-bottom: 6px; }
-.pn-pieza__img img { width: 100%; height: 100%; object-fit: contain; transition: transform .8s var(--ease); }
+.pn-pieza__img { position: relative; display: block; min-height: 60px; background: var(--hueco); overflow: hidden; margin-bottom: 6px; }
+.pn-pieza__img img { display: block; width: 100%; height: auto; transition: transform .8s var(--ease); }
 .pn-pieza:hover .pn-pieza__img img { transform: scale(1.05); }
 .pn-pieza__img::after { content: "Editar"; position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 0; background: rgba(28, 16, 10, .72); color: var(--crema-luz); font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; text-align: center; transform: translateY(100%); transition: transform .4s var(--ease); }
 .pn-pieza:hover .pn-pieza__img::after, .pn-pieza:focus-visible .pn-pieza__img::after { transform: none; }
