@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/admin.css?v=26">
+  <link rel="stylesheet" href="css/admin.css?v=27">
 </head>
 <body data-seccion="cargando">
   <!-- celular: barra de arriba con el logo -->
@@ -185,21 +185,16 @@
       </div>
     </section>
 
-    <!-- precios de venta del armador, y cuánto cuero lleva cada pieza -->
+    <!-- precios: lo que se cobra en «Armá el tuyo», y cuánto cuero lleva cada pieza -->
     <section class="pn-sec" data-vista="precios" hidden>
       <header class="pn-top">
-        <div class="pn-top__t"><p class="pn-top__fecha">Se guarda solo al cambiar un número</p><h1>Precios</h1></div>
+        <div class="pn-top__t"><p class="pn-top__fecha">Lo que paga el cliente en «Armá el tuyo»</p><h1>Precios</h1></div>
         <div class="pn-top__acc"><button class="pn-btn pn-btn--borde" type="button" data-subir-precios>Subir precios un %</button></div>
       </header>
-      <div class="pn-pc-dos pn-pc-dos--consumo">
-        <div class="pn-pc-lado">
-          <div class="pn-pc-lado__t"><h2>Lo que cobrás</h2><p>Lo que paga el cliente por lo que arma en «Armá el tuyo». Las piezas de la tienda tienen su precio en cada pieza. Lo que te cuesta cada material está en Materiales.</p></div>
-          <div data-pr-lista></div>
-        </div>
-        <div class="pn-pc-lado">
-          <div class="pn-caja" data-consumo hidden></div>
-        </div>
-      </div>
+      <div class="pn-tabs pn-tabs--mt" role="tablist" aria-label="Qué precios" data-pr-tabs></div>
+      <p class="pn-caja__sub pn-hay__ayuda" data-pr-ayuda></p>
+      <div data-pr-lista></div>
+      <div data-consumo hidden></div>
     </section>
   </main>
 
@@ -217,6 +212,6 @@
   <div class="pn-aviso" data-aviso role="status" aria-live="polite"></div>
 
   <script src="js/datos.js?v=45"></script>
-  <script src="js/admin.js?v=31"></script>
+  <script src="js/admin.js?v=32"></script>
 </body>
 </html>

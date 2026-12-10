@@ -621,7 +621,8 @@
   if (co) {
     const itemsBox = $('[data-co-items]', co);
     const formBox = $('[data-co-form]', co);
-    const st = { nombre: '', email: '', telefono: '', pago: '', nota: '' };
+    const st = { nombre: '', email: '', telefono: '', pago: '', nota: '', conocio: '' };
+    const CONOCIO = { anuncio: 'Un anuncio en Instagram', instagram: 'El perfil de Instagram', google: 'Google', recomendacion: 'Me lo recomendaron', 'ya-compre': 'Ya les compré antes', otro: 'Otro' };
     const mailOk = (m) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m.trim());
     const PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia bancaria' };
 
@@ -649,6 +650,7 @@
       lines.push(`*Total: ${range(t.min, t.max)}*`);
       if (Cart.items.some((i) => i.min !== i.max || i.confirmar)) lines.push('Hay precios a confirmar.');
       if (st.nota.trim()) lines.push('', `Comentarios: ${st.nota.trim()}`);
+      if (CONOCIO[st.conocio]) lines.push('', `Nos conoció por: ${CONOCIO[st.conocio]}`);
       return lines.join('\n');
     }
 
@@ -693,6 +695,7 @@
         </div>
         <p class="field__err" data-err="pago"></p>
       </fieldset>
+      <div class="field co__conocio"><label for="c-conocio">¿Cómo nos conociste? (opcional)</label><select id="c-conocio" data-f="conocio"><option value="">Elegí una opción</option>${Object.entries(CONOCIO).map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></div>
       <div class="field"><label for="c-nota">Comentarios (opcional)</label><textarea id="c-nota" data-f="nota" rows="2" placeholder="Medidas, para cuándo lo necesitás…"></textarea></div>
       <div class="co__total"><span>Total</span><strong data-co-sub></strong></div>
       <button type="button" class="btn btn--wide co__send" data-co-send>Enviar pedido</button>
@@ -733,6 +736,7 @@
         const t = Cart.total(), segui = DTNube.codigoSeguimiento();
         const code = await DTNube.crearPedido({
           nombre: st.nombre.trim(), email: st.email.trim().toLowerCase(), telefono: st.telefono.trim(), pago: st.pago, comentarios: st.nota.trim(),
+          ...(st.conocio ? { conocio: st.conocio } : {}),
           items, total_min: t.min, total_max: t.max, seguimiento: segui,
         });
         S.pixel('Purchase', { value: Math.max(t.min, t.max), currency: 'UYU', content_ids: items.map((i) => i.id || i.tipo), content_type: 'product', num_items: items.reduce((a, i) => a + i.cantidad, 0) });

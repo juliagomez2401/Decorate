@@ -1834,6 +1834,8 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .co__form .field label, .co__form .field legend { margin-bottom: 4px; }
 .co__form .field input, .co__form .field textarea { padding: 8px 0; }
 .co__form .field textarea { min-height: 48px; }
+.co__form .field select { padding: 8px 0; cursor: pointer; }
+.field select:focus { outline: none; border-color: var(--tinta); }
 .co__form .field textarea::placeholder { color: rgba(28, 20, 16, .35); }
 .co__pay { border: 0; margin: 0; padding: 0; min-width: 0; }
 .co__opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
