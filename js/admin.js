@@ -1123,7 +1123,8 @@
      FINANZAS: lo que entró (los pagos de los pedidos) y lo que se gastó (con la foto del ticket)
      ========================================================= */
   const CATS_G = [['cuero', 'Cuero'], ['hebillas', 'Hebillas'], ['herrajes', 'Herrajes y dijes'], ['hilos', 'Hilos y pegamento'], ['herramientas', 'Herramientas'], ['anuncios', 'Anuncios'], ['envios', 'Envíos'], ['otro', 'Otro']];
-  const catG = (id) => (CATS_G.find((c) => c[0] === id) || [, 'Otro'])[1];
+  const catsDe = (g) => String(g.categoria || 'otro').split(',').filter(Boolean);
+  const catG = (id) => String(id || 'otro').split(',').map((x) => (CATS_G.find((c) => c[0] === x) || [, 'Otro'])[1]).join(' y ');
   const nombreMes = (ym, corto) => new Date(ym + '-15T12:00:00').toLocaleDateString('es-UY', corto ? { month: 'short' } : { month: 'long', year: 'numeric' }).replace('.', '').replace(' de ', ' ').replace(/^./, (l) => l.toUpperCase());
   const mesAntes = (ym, n) => { const d = new Date(ym + '-15T12:00:00'); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 7); };
   let gastos = [], finMes = hoy().slice(0, 7), sinGastos = false, finDesde = null, cajaMovs = [], sinCaja = false;
@@ -1192,7 +1193,7 @@
       </button>`).join('')}</div><p class="pn-barras__ayuda">Abajo de cada mes, lo que quedó. Tocá un mes para verlo.</p>`;
 
     // en qué se gastó este mes
-    const porCat = CATS_G.map(([id, n]) => ({ n, v: gasMes.filter((g) => g.categoria === id).reduce((s, g) => s + g.monto, 0) })).filter((x) => x.v).sort((a, b) => b.v - a.v);
+    const porCat = CATS_G.map(([id, n]) => ({ n, v: Math.round(gasMes.filter((g) => catsDe(g).includes(id)).reduce((s, g) => s + g.monto / catsDe(g).length, 0)) })).filter((x) => x.v).sort((a, b) => b.v - a.v);
     $('[data-fin-cats]').innerHTML = sinGastos ? '<p class="pn-vacio pn-vacio--chico">Falta correr en Supabase el SQL del paso 12 (12-finanzas-y-taller.sql) para cargar gastos.</p>'
       : porCat.length ? `<div class="pn-rank">${porCat.map((x) => `<div class="pn-rank__f"><span class="pn-rank__n">${x.n}</span><span class="pn-rank__b"><i style="width:${x.v / porCat[0].v * 100}%"></i></span><span class="pn-rank__v">${money(x.v)}<small>${Math.round(x.v / gasto * 100)}%</small></span></div>`).join('')}</div>`
       : '<p class="pn-vacio pn-vacio--chico">No hay gastos cargados en este mes.</p>';
@@ -1335,7 +1336,9 @@
         </div>
         <div class="pn-bloque">
           <h3 class="pn-bloque__t">En qué</h3>
-          <div class="pn-seg" role="radiogroup">${CATS_G.map(([id, n]) => `<label><input type="radio" name="categoria" value="${id}" ${g.categoria === id ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+          <p class="pn-ayuda" style="margin:-6px 0 12px">Podés marcar más de una. El monto se reparte entre las que marques.</p>
+          <div class="pn-seg" role="group" aria-label="En qué">${CATS_G.map(([id, n]) => `<label><input type="checkbox" name="categoria" value="${id}" ${catsDe(g).includes(id) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+          <p class="pn-err" data-cat-err></p>
         </div>
         ${tallerListo && !falta13 ? `<div class="pn-bloque" data-compra-bloque>
           <h3 class="pn-bloque__t">Qué entró al taller</h3>
@@ -1364,10 +1367,11 @@
     tc.addEventListener('click', (e) => { if (e.target.closest('[data-ticket-quitar]')) { ticket = null; pintarT(); } });
     const cb = $('[data-compra-bloque]', cuerpo);
     const unidades = () => cb && $$('[data-compra-fila]', cb).forEach((r) => { $('[data-compra-u]', r).textContent = unidadDe($('select', r).value); });
-    const verCompra = () => { if (cb) cb.hidden = !['cuero', 'hebillas', 'herrajes', 'hilos'].includes(f.categoria.value) && !$$('[data-compra-fila]', cb).length; };
+    const cats = () => $$('[name=categoria]:checked', f).map((x) => x.value);
+    const verCompra = () => { if (cb) cb.hidden = !cats().some((c) => ['cuero', 'hebillas', 'herrajes', 'hilos'].includes(c)) && !$$('[data-compra-fila]', cb).length; };
     if (cb) {
       cb.addEventListener('click', (e) => {
-        if (e.target.closest('[data-compra-mas]')) { $('[data-compra-filas]', cb).insertAdjacentHTML('beforeend', filaCompra({ item: f.categoria.value === 'cuero' ? 'cuero:' + (cueros[0] || {}).id : f.categoria.value === 'hebillas' ? (materiales.find((m) => m.grupo === 'hebilla') || {}).id : '', cantidad: '' })); unidades(); }
+        if (e.target.closest('[data-compra-mas]')) { $('[data-compra-filas]', cb).insertAdjacentHTML('beforeend', filaCompra({ item: cats()[0] === 'cuero' ? 'cuero:' + (cueros[0] || {}).id : cats()[0] === 'hebillas' ? (materiales.find((m) => m.grupo === 'hebilla') || {}).id : '', cantidad: '' })); unidades(); }
         const q = e.target.closest('[data-compra-quitar]'); if (q) { q.closest('[data-compra-fila]').remove(); verCompra(); }
       });
       cb.addEventListener('change', unidades);
@@ -1377,7 +1381,9 @@
     const comprado_ = () => (cb ? $$('[data-compra-fila]', cb).map((r) => ({ item: $('select', r).value, cantidad: Number($('input', r).value) || 0 })).filter((x) => x.item && x.cantidad > 0) : []);
     f.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      const datos = { monto: num(f.monto.value) || 0, fecha: f.fecha.value, categoria: f.categoria.value, detalle: f.detalle.value.trim() || null, ticket: ticket || null };
+      if (!cats().length) { $('[data-cat-err]', f).textContent = 'Marcá en qué fue el gasto.'; return; }
+      $('[data-cat-err]', f).textContent = '';
+      const datos = { monto: num(f.monto.value) || 0, fecha: f.fecha.value, categoria: cats().join(','), detalle: f.detalle.value.trim() || null, ticket: ticket || null };
       try {
         let gid = g.id;
         if (nuevo) { const [r] = await api('gastos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) }); gastos.unshift(r); gid = r.id; }
