@@ -352,7 +352,7 @@
           <a class="btn btn--ghost btn--wide" data-send href="#" target="_blank" rel="noopener">Pedir solo este por WhatsApp</a>
         </div>
         <p class="added" data-added aria-live="polite"></p>
-        <p class="send-note">Trabajamos con 72 horas de anticipación. Pagás en efectivo o por transferencia bancaria.</p>`;
+        <p class="send-note">${window.DTSite ? DTSite.ENTREGA.corto + '. ' : ''}Trabajamos con 72 horas de anticipación. Pagás en efectivo o por transferencia bancaria.</p>`;
     }
     el.body.innerHTML = `<div class="step__in">${h}</div>`;
     const send = $('[data-send]');

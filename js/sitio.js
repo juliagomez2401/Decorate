@@ -12,6 +12,9 @@
   const money = (n) => '$' + Math.round(n).toLocaleString('es-UY');
   // un solo precio: si algo puede variar, se muestra el más alto (no se le muestran rangos al cliente)
   const range = (min, max) => money(Math.max(min, max));
+  // cómo llega la pieza: lo mismo en la pieza, el carrito y el pedido
+  const ENTREGA = { envio: 200, puntos: ['Parque Miramar', 'Malvín', 'Pocitos'] };
+  ENTREGA.corto = `Envío a todo Montevideo $${ENTREGA.envio} · Retiro gratis en ${ENTREGA.puntos.slice(0, -1).join(', ')} o ${ENTREGA.puntos.at(-1)}`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------------- píxel de Meta: mide lo que pasa en la web para los anuncios ---------------- */
@@ -343,6 +346,7 @@
     const t = Cart.total();
     foot.innerHTML = `
       <div class="drawer__total"><span>Subtotal</span><strong>${range(t.min, t.max)}</strong></div>
+      <p class="drawer__note">${ENTREGA.corto}.</p>
       <p class="drawer__note">No se cobra nada en la web: pagás en efectivo o por transferencia.</p>
       <a class="btn" href="carrito.html">Finalizar compra</a>
       <button type="button" class="link drawer__keep" data-drawer-close>Seguir mirando</button>`;
@@ -662,7 +666,7 @@
   if (document.readyState === 'complete') setTimeout(pista, 50); else window.addEventListener('load', pista);
 
   /* ---------------- utilidades para las otras páginas ---------------- */
-  window.DTSite = { pixel, Cart, money, range, esc, wa, motion, hasGsap, lenis, scrollToEl, openDrawer, introDone, fine, fotoSrc, fotoStock };
+  window.DTSite = { ENTREGA, pixel, Cart, money, range, esc, wa, motion, hasGsap, lenis, scrollToEl, openDrawer, introDone, fine, fotoSrc, fotoStock };
 
   // precios del panel (Supabase): el menú se armó antes de que llegaran
   (window.DT_STOCK_LISTO || Promise.resolve()).then(() => {

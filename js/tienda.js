@@ -452,12 +452,15 @@
               <button type="button" class="btn" data-add-stock>Agregar al carrito</button>
             </div>`}
             <p class="added" data-added aria-live="polite"></p>
+            ${agotada(s) ? '' : `<p class="pdp__envio">${S.ENTREGA.corto}</p>`}
             <a class="link" href="${ask}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
             ${c.custom ? `<a class="pdp__custom" href="${c.custom.href}"><small>¿Lo querés en otro cuero?</small><b>${esc(c.custom.label)}</b></a>` : ''}
             <ul class="pdp__notes">
               <li><span>Código</span><span>${s.id.toUpperCase()}</span></li>
               ${s.talle && !pideTalle(s) ? `<li><span>Talle</span><span>${s.talle}</span></li>` : ''}
               <li><span>Elaboración</span><span>Hecho a mano</span></li>
+              <li><span>Envío</span><span>A todo Montevideo, $${S.ENTREGA.envio}</span></li>
+              <li><span>Retiro</span><span>Gratis en ${S.ENTREGA.puntos.join(', ')}</span></li>
               <li><span>Pago</span><span>Efectivo o transferencia</span></li>
             </ul>
           </div>
@@ -561,6 +564,8 @@
             <ul class="pdp__notes">
               <li><span>Elaboración</span><span>Hecho a mano, a pedido</span></li>
               <li><span>Anticipación</span><span>72 horas</span></li>
+              <li><span>Envío</span><span>A todo Montevideo, $${S.ENTREGA.envio}</span></li>
+              <li><span>Retiro</span><span>Gratis en ${S.ENTREGA.puntos.join(', ')}</span></li>
               <li><span>Pago</span><span>Efectivo o transferencia</span></li>
             </ul>
           </div>
@@ -621,7 +626,10 @@
   if (co) {
     const itemsBox = $('[data-co-items]', co);
     const formBox = $('[data-co-form]', co);
-    const st = { nombre: '', email: '', telefono: '', pago: '', nota: '', conocio: '' };
+    const st = { nombre: '', email: '', telefono: '', pago: '', nota: '', conocio: '', recibe: '', direccion: '', punto: '' };
+    const ENV = S.ENTREGA;
+    const costoEnvio = () => (st.recibe === 'envio' ? ENV.envio : 0);
+    const textoEntrega = () => (st.recibe === 'envio' ? `Envío a domicilio ($${ENV.envio}): ${st.direccion.trim()}` : st.recibe === 'retiro' ? `Retira sin costo en ${st.punto}` : '');
     const CONOCIO = { anuncio: 'Un anuncio en Instagram', instagram: 'El perfil de Instagram', google: 'Google', recomendacion: 'Me lo recomendaron', 'ya-compre': 'Ya les compré antes', otro: 'Otro' };
     const mailOk = (m) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m.trim());
     const PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia bancaria' };
@@ -647,8 +655,9 @@
         }
         lines.push('');
       });
-      lines.push(`*Total: ${range(t.min, t.max)}*`);
+      lines.push(`*Total: ${range(t.min + costoEnvio(), t.max + costoEnvio())}*${costoEnvio() ? ' (con envío)' : ''}`);
       if (Cart.items.some((i) => i.min !== i.max || i.confirmar)) lines.push('Hay precios a confirmar.');
+      if (textoEntrega()) lines.push('', textoEntrega());
       if (st.nota.trim()) lines.push('', `Comentarios: ${st.nota.trim()}`);
       if (CONOCIO[st.conocio]) lines.push('', `Nos conoció por: ${CONOCIO[st.conocio]}`);
       return lines.join('\n');
@@ -679,8 +688,14 @@
           <span class="coi__price">${range(it.min * it.qty, it.max * it.qty)}</span>
         </li>`;
       }).join('')}</ul>`;
-      const t = Cart.total();
-      $('[data-co-sub]', co).textContent = range(t.min, t.max);
+      pintarTotal();
+    }
+    function pintarTotal() {
+      const t = Cart.total(), e = costoEnvio();
+      $('[data-co-sub]', co).textContent = range(t.min + e, t.max + e);
+      $('[data-co-envio]', co).hidden = !e;
+      $('[data-recibe-envio]', co).hidden = st.recibe !== 'envio';
+      $('[data-recibe-retiro]', co).hidden = st.recibe !== 'retiro';
     }
 
     formBox.innerHTML = `
@@ -695,8 +710,25 @@
         </div>
         <p class="field__err" data-err="pago"></p>
       </fieldset>
+      <fieldset class="field co__pay"><legend>¿Cómo lo recibís?</legend>
+        <div class="co__opts">
+          <label class="co__opt"><input type="radio" name="recibe" value="envio" data-f="recibe"><span>Envío · $${ENV.envio}</span></label>
+          <label class="co__opt"><input type="radio" name="recibe" value="retiro" data-f="recibe"><span>Retiro gratis</span></label>
+        </div>
+        <p class="field__err" data-err="recibe"></p>
+        <div class="co__sub" data-recibe-envio hidden>
+          <label for="c-dir">Dirección (todo Montevideo)</label><input id="c-dir" data-f="direccion" autocomplete="street-address" placeholder="Calle, número y apartamento">
+          <p class="field__err" data-err="direccion"></p>
+        </div>
+        <div class="co__sub" data-recibe-retiro hidden>
+          <p class="co__subt">¿Dónde lo retirás?</p>
+          <div class="co__opts co__opts--3">${ENV.puntos.map((x) => `<label class="co__opt"><input type="radio" name="punto" value="${x}" data-f="punto"><span>${x}</span></label>`).join('')}</div>
+          <p class="field__err" data-err="punto"></p>
+        </div>
+      </fieldset>
       <div class="field co__conocio"><label for="c-conocio">¿Cómo nos conociste? (opcional)</label><select id="c-conocio" data-f="conocio"><option value="">Elegí una opción</option>${Object.entries(CONOCIO).map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></div>
       <div class="field"><label for="c-nota">Comentarios (opcional)</label><textarea id="c-nota" data-f="nota" rows="2" placeholder="Medidas, para cuándo lo necesitás…"></textarea></div>
+      <div class="co__linea" data-co-envio hidden><span>Envío</span><span>$${ENV.envio}</span></div>
       <div class="co__total"><span>Total</span><strong data-co-sub></strong></div>
       <button type="button" class="btn btn--wide co__send" data-co-send>Enviar pedido</button>
       <p class="field__err co__senderr" data-co-err></p>
@@ -737,6 +769,7 @@
         const code = await DTNube.crearPedido({
           nombre: st.nombre.trim(), email: st.email.trim().toLowerCase(), telefono: st.telefono.trim(), pago: st.pago, comentarios: st.nota.trim(),
           ...(st.conocio ? { conocio: st.conocio } : {}),
+          recibe: st.recibe, entrega_lugar: st.recibe === 'envio' ? st.direccion.trim() : st.punto, envio: costoEnvio(),
           items, total_min: t.min, total_max: t.max, seguimiento: segui,
         });
         S.pixel('Purchase', { value: Math.max(t.min, t.max), currency: 'UYU', content_ids: items.map((i) => i.id || i.tipo), content_type: 'product', num_items: items.reduce((a, i) => a + i.cantidad, 0) });
@@ -766,6 +799,7 @@
       const f = e.target.dataset.f;
       if (!f) return;
       st[f] = e.target.value;
+      if (f === 'recibe') pintarTotal();
       const err = $(`[data-err="${f}"]`, co);
       if (err) err.textContent = '';
       e.target.removeAttribute('aria-invalid');
@@ -779,11 +813,15 @@
         if (!st.nombre.trim()) errs.nombre = 'Contanos tu nombre.';
         if (!mailOk(st.email)) errs.email = st.email.trim() ? 'Revisá el mail: parece que le falta algo.' : 'Dejanos tu mail.';
         if (!st.pago) errs.pago = 'Elegí cómo pagás.';
+        if (!st.recibe) errs.recibe = 'Elegí si te lo mandamos o lo retirás.';
+        else if (st.recibe === 'envio' && st.direccion.trim().length < 5) errs.direccion = 'Dejanos la dirección para mandártelo.';
+        else if (st.recibe === 'retiro' && !st.punto) errs.punto = 'Elegí dónde lo retirás.';
         if (st.telefono.replace(/\D/g, '').length < 8) errs.telefono = 'Dejanos un celular para escribirte.';
         Object.entries(errs).forEach(([k, v]) => { $(`[data-err="${k}"]`, co).textContent = v; });
         if (errs.nombre) $('#c-nombre').setAttribute('aria-invalid', 'true');
         if (errs.email) $('#c-mail').setAttribute('aria-invalid', 'true');
         if (errs.telefono) $('#c-tel').setAttribute('aria-invalid', 'true');
+        if (errs.direccion) $('#c-dir').setAttribute('aria-invalid', 'true');
         if (Object.keys(errs).length) { S.scrollToEl(formBox, -100); return; }
         enviar(e.target.closest('[data-co-send]'));
       }
