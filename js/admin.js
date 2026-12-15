@@ -1203,7 +1203,7 @@
     $('[data-fin-gastos]').innerHTML = gasMes.length ? gasMes.map((g) => `
       <button type="button" class="pn-mov" data-gasto="${g.id}">
         <span class="pn-mov__img">${g.ticket ? `<img data-ticket="${esc(g.ticket)}" alt="">` : ''}</span>
-        <span class="pn-mov__txt"><b>${esc(g.detalle || catG(g.categoria))}</b><span>${fecha(g.fecha)} · ${catG(g.categoria)}${g.ticket ? '' : ' · sin ticket'}</span></span>
+        <span class="pn-mov__txt"><b>${esc(g.detalle || catG(g.categoria))}</b><span>${fecha(g.fecha)} · ${catG(g.categoria)}${g.pago ? ' · pagó ' + esc(g.pago) : ''}${g.ticket ? '' : ' · sin ticket'}</span></span>
         <span class="pn-mov__v">${money(g.monto)}</span>
       </button>`).join('') : `<p class="pn-vacio pn-vacio--chico">${sinGastos ? 'Falta el paso 12 en Supabase.' : 'Nada cargado en este mes. Con «Cargar gasto» sacás la foto del ticket desde el celular.'}</p>`;
     $('[data-fin-entradas]').innerHTML = entMes.length ? entMes.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((x) => `
@@ -1231,10 +1231,11 @@
   const cajaDesde = () => cajaMovs.filter((x) => !finDesde || String(x.fecha) >= finDesde);
   function reparto(ent, gas) {
     const cs = cajaDesde(), gan = ent.reduce((s, x) => s + x.monto, 0) - gas.reduce((s, x) => s + x.monto, 0);
-    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...cs.map((x) => x.quien)])];
+    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...cs.map((x) => x.quien), ...gas.map((g) => g.pago).filter(Boolean)])];
     const gente = nombres.map((q) => {
       const pct = (REPARTO.find(([n]) => n === q) || [q, 0])[1];
-      const puso = cs.filter((x) => x.quien === q && x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), cobro = cs.filter((x) => x.quien === q && x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0);
+      const pagoG = gas.filter((g) => g.pago === q).reduce((s, g) => s + (Number(g.monto) || 0), 0);
+      const puso = pagoG + cs.filter((x) => x.quien === q && x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), cobro = cs.filter((x) => x.quien === q && x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0);
       const parte = Math.round(gan * pct);
       return { q, pct, puso, cobro, parte, falta: puso + parte - cobro };
     }).filter((x) => x.pct || x.puso || x.cobro);
@@ -1246,7 +1247,7 @@
     const cs = cajaDesde(), R = reparto(ent, gas);
     const e = ent.reduce((s, x) => s + x.monto, 0), g = gas.reduce((s, x) => s + x.monto, 0);
     c.innerHTML = `<div class="pn-caja__t"><h2>Reparto de la ganancia</h2><button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-caja-nuevo>Anotar</button></div>
-      <p class="pn-caja__sub">${finDesde ? `Desde el ${fechaLarga(finDesde)}. ` : ''}Lo que se cobró de los pedidos, menos los gastos, se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si alguno puso plata para un gasto, se le devuelve antes.</p>
+      <p class="pn-caja__sub">${finDesde ? `Desde el ${fechaLarga(finDesde)}. ` : ''}Lo que se cobró de los pedidos, menos los gastos, se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si alguno pagó un gasto de su bolsillo, se le devuelve antes.</p>
       <div class="pn-plata__in">
         <div class="pn-cuenta">
           <div><span>Se cobró de pedidos</span><b>${money(e)}</b></div>
@@ -1258,13 +1259,13 @@
           <div class="pn-rep">${R.gente.map((x) => `<div class="pn-cuenta pn-rep__p">
             <p class="pn-rep__n">${esc(x.q)}${x.pct ? ` <small>${Math.round(x.pct * 100)}%</small>` : ''}</p>
             <div><span>Su ${x.parte < 0 ? 'parte de la pérdida' : 'parte'}</span><b>${x.parte < 0 ? '−' + money(-x.parte) : money(x.parte)}</b></div>
-            ${x.puso ? `<div><span>Puso para gastos</span><b>+${money(x.puso)}</b></div>` : ''}
+            ${x.puso ? `<div><span>Pagó gastos de su bolsillo</span><b>+${money(x.puso)}</b></div>` : ''}
             <div><span>Ya cobró</span><b>${x.cobro ? '−' + money(x.cobro) : money(0)}</b></div>
             <div class="pn-cuenta__total${x.falta < 0 ? ' es-neg' : ''}"><span>${x.falta > 0 ? 'Le falta cobrar' : x.falta < 0 ? 'Cobró de más' : 'Está al día'}</span><b>${money(Math.abs(x.falta))}</b></div>
           </div>`).join('')}</div>
           <h3 class="pn-bloque__t pn-rep__movs">Lo anotado</h3>
           ${cs.length ? cs.slice(0, 10).map((x) => `<button type="button" class="pn-mov" data-caja="${x.id}"><span class="pn-mov__txt"><b>${x.tipo === 'aporte' ? `${esc(x.quien)} puso plata` : `${esc(x.quien)} cobró su parte`}</b><span>${fecha(x.fecha)}${x.nota ? ' · ' + esc(x.nota) : ''}</span></span><span class="pn-mov__v${x.tipo === 'aporte' ? ' pn-mov__v--mas' : ''}">${money(x.monto)}</span></button>`).join('')
-            : '<p class="pn-ayuda">Todavía no hay nada anotado. Cada vez que alguno se lleva su parte, anotalo acá; y si alguno paga un gasto de su bolsillo, también.</p>'}
+            : '<p class="pn-ayuda">Todavía no hay nada anotado. Cada vez que alguno se lleva su parte, anotalo acá. Lo que alguno paga de su bolsillo se marca al cargar el gasto.</p>'}
         </div>
       </div>`;
   }
@@ -1273,7 +1274,7 @@
     abrirHoja(`<p class="pn-hoja__cod">Reparto de la ganancia</p><h2 id="hoja-t">${nuevo ? 'Anotar' : esc(x.quien) + (x.tipo === 'aporte' ? ' puso plata' : ' cobró su parte')}</h2>
       <form data-form-caja>
         <div class="pn-bloque">
-          <div class="pn-seg" role="radiogroup">${[['retiro', 'Cobró su parte'], ['aporte', 'Puso plata para un gasto']].map(([v, n]) => `<label><input type="radio" name="tipo" value="${v}" ${x.tipo === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+          <div class="pn-seg" role="radiogroup">${[['retiro', 'Cobró su parte'], ['aporte', 'Puso plata (sin gasto cargado)']].map(([v, n]) => `<label><input type="radio" name="tipo" value="${v}" ${x.tipo === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
         </div>
         <div class="pn-bloque">
           <div class="pn-campos">
@@ -1340,6 +1341,12 @@
           <div class="pn-seg" role="group" aria-label="En qué">${CATS_G.map(([id, n]) => `<label><input type="checkbox" name="categoria" value="${id}" ${catsDe(g).includes(id) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
           <p class="pn-err" data-cat-err></p>
         </div>
+        <div class="pn-bloque">
+          <h3 class="pn-bloque__t">Quién lo pagó</h3>
+          <p class="pn-ayuda" style="margin:-6px 0 12px">Si lo pagó alguno de su bolsillo, el reparto se lo devuelve antes de repartir la ganancia.</p>
+          <div class="pn-seg" role="radiogroup" aria-label="Quién lo pagó">${[['negocio', 'Plata del negocio'], ...[...new Set([...REPARTO.map(([n]) => n), ...(g.pago ? [g.pago] : [])])].map((n) => [n, n])].map(([v, n]) => `<label><input type="radio" name="pago" value="${esc(v)}" ${nuevo ? '' : (g.pago || 'negocio') === v ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>
+          <p class="pn-err" data-pago-err></p>
+        </div>
         ${tallerListo && !falta13 ? `<div class="pn-bloque" data-compra-bloque>
           <h3 class="pn-bloque__t">Qué entró al taller</h3>
           <p class="pn-ayuda" style="margin:-6px 0 12px">Lo que compraste suma al stock solo. Cueros en m², lo demás por unidad.</p>
@@ -1383,7 +1390,10 @@
       ev.preventDefault();
       if (!cats().length) { $('[data-cat-err]', f).textContent = 'Marcá en qué fue el gasto.'; return; }
       $('[data-cat-err]', f).textContent = '';
-      const datos = { monto: num(f.monto.value) || 0, fecha: f.fecha.value, categoria: cats().join(','), detalle: f.detalle.value.trim() || null, ticket: ticket || null };
+      const pg = (f.querySelector('[name=pago]:checked') || {}).value;
+      if (!pg) { $('[data-pago-err]', f).textContent = 'Marcá quién lo pagó.'; return; }
+      $('[data-pago-err]', f).textContent = '';
+      const datos = { monto: num(f.monto.value) || 0, fecha: f.fecha.value, categoria: cats().join(','), detalle: f.detalle.value.trim() || null, ticket: ticket || null, pago: pg === 'negocio' ? null : pg };
       try {
         let gid = g.id;
         if (nuevo) { const [r] = await api('gastos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) }); gastos.unshift(r); gid = r.id; }

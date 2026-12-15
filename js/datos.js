@@ -21,7 +21,7 @@ window.DT = {
   // Cada categoría tiene su página (tienda.html?c=…) con las piezas en stock (js/stock.js)
   // y un acceso para hacerla a medida (custom).
   categorias: [
-    { id: 'cintos', name: 'Cintos', href: 'tienda.html?c=cintos', foto: 'stock/44', pos: '50% 55%', desde: 1000,
+    { id: 'cintos', name: 'Cintos', href: 'tienda.html?c=cintos', foto: 'stock/44', pos: '50% 55%', desde: 1100,
       subs: [{ id: 'decorativos', name: 'Decorativos' }, { id: 'funcionales', name: 'Funcionales' }],
       custom: { href: 'arma.html?p=cinto', label: 'Armá tu cinto', txt: 'Elegís el tipo, los cueros, la hebilla, la unión y los flecos.' } },
     { id: 'tarjeteros', name: 'Tarjeteros', href: 'tienda.html?c=tarjeteros', foto: 'stock/5', desde: 650,
@@ -41,7 +41,7 @@ window.DT = {
 
   /* ---------- Cintos (Armá el tuyo) ---------- */
   tipos: [
-    { id: 'funcional', name: 'Funcional', desc: 'El que ajusta el pantalón.', min: 1000, max: 1200 },
+    { id: 'funcional', name: 'Funcional', desc: 'El que ajusta el pantalón.', min: 1100, max: 1100 },
     { id: 'decorativo', name: 'Decorativo', desc: 'Ancho, para llevar sobre la ropa y armar el look.', min: 1250, max: 1250 },
   ],
   // Cueros disponibles (fotos de la dueña, nov. 2026). familia: cómo se ve en el 3D.
@@ -172,7 +172,7 @@ window.DT = {
       desc: 'Collar de cuero, fino o más grueso, con o sin decoración.',
       opciones: [
         { key: 'ancho', label: 'Ancho', items: [{ id: '1-3', name: '1,3 cm', price: 350 }, { id: 'grueso', name: '2,6 cm', price: 450 }] },
-        { key: 'deco', label: 'Decoración', items: [{ id: 'no', name: 'Sin decoración', price: 0 }, { id: 'si', name: 'Con decoración', price: 50, max: 100, note: '+$50 a $100' }] },
+        { key: 'deco', label: 'Decoración', items: [{ id: 'no', name: 'Sin decoración', price: 0 }, { id: 'si', name: 'Con decoración', price: 100, note: '+$100' }] },
       ],
       cuero: true,
     },
