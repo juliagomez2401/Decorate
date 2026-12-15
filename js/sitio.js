@@ -55,7 +55,7 @@
       if (same) same.qty += item.qty || 1;
       else this.items.push({ ...item, qty: item.qty || 1, uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
       this.save();
-      pixel('AddToCart', { content_name: item.name, content_ids: [item.id || item.kind], content_type: 'product', value: Math.max(item.min, item.max) * (item.qty || 1), currency: 'UYU' });
+      pixel('AddToCart', { content_name: item.name, content_ids: [item.kind === 'stock' && item.id ? String(item.id).toUpperCase() : item.id || item.kind], content_type: 'product', value: Math.max(item.min, item.max) * (item.qty || 1), currency: 'UYU' });
     },
     remove(uid) { this.items = this.items.filter((i) => i.uid !== uid); this.save(); },
     setQty(uid, q) { const it = this.items.find((i) => i.uid === uid); if (!it) return; it.qty = Math.max(1, Math.min(it.kind === 'stock' && it.unica !== false ? 1 : 20, q)); this.save(); }, // las piezas en stock son únicas
