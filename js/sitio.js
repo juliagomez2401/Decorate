@@ -346,7 +346,7 @@
     const t = Cart.total();
     foot.innerHTML = `
       <div class="drawer__total"><span>Subtotal</span><strong>${range(t.min, t.max)}</strong></div>
-      <p class="drawer__note">${ENTREGA.corto}.</p>
+      <p class="drawer__envio">${ENTREGA.corto}</p>
       <p class="drawer__note">No se cobra nada en la web: pagás en efectivo o por transferencia.</p>
       <a class="btn" href="carrito.html">Finalizar compra</a>
       <button type="button" class="link drawer__keep" data-drawer-close>Seguir mirando</button>`;
