@@ -566,7 +566,7 @@
             <a class="link" data-ask href="#" target="_blank" rel="noopener">Consultar por WhatsApp</a>
             <ul class="pdp__notes">
               <li><span>Elaboración</span><span>Hecho a mano, a pedido</span></li>
-              <li><span>Anticipación</span><span>72 horas</span></li>
+              <li><span>Anticipación</span><span>72 horas hábiles</span></li>
               <li><span>Envío</span><span>A todo Montevideo, $${S.ENTREGA.envio}</span></li>
               <li><span>Retiro</span><span>Gratis en ${S.ENTREGA.puntos.join(', ')}</span></li>
               <li><span>Pago</span><span>Efectivo o transferencia</span></li>
@@ -725,6 +725,7 @@
           <label class="cx__opt"><input type="radio" name="recibe" value="retiro" data-f="recibe"><span><b>Retiro gratis</b><small>${ENV.puntos.slice(0, -1).join(', ')} o ${ENV.puntos.at(-1)}</small></span></label>
         </div>
         <p class="field__err" data-err="recibe"></p>
+        <p class="cx__help">Las piezas en stock ya están hechas. Las a medida están listas en 72 horas hábiles: 3 días de lunes a viernes.</p>
         <div class="cx__sub field" data-recibe-envio hidden>
           <label for="c-dir">Dirección</label><input id="c-dir" data-f="direccion" autocomplete="street-address" placeholder="Calle, número y apartamento">
           <p class="field__err" data-err="direccion"></p>

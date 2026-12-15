@@ -9,7 +9,7 @@ window.DT = {
   instagram: 'decora___te',
 
   /* ---------- mensajes de la franja superior (se turnan) ---------- */
-  avisos: ['Hecho a mano en Uruguay', 'Pedidos con 72 horas de anticipación'],
+  avisos: ['Hecho a mano en Uruguay', 'Pedidos con 72 horas hábiles de anticipación'],
 
   /* ---------- formas de pago (dato real del Instagram) ---------- */
   pagos: ['Efectivo', 'Transferencia bancaria'],
