@@ -2423,7 +2423,7 @@ html.arma-panel [data-guia], html.arma-panel .wa-float { display: none; }
 .gx__hero .eyebrow { margin-bottom: 14px; }
 .gx__title { font-family: var(--serif); font-weight: 300; font-size: clamp(46px, 7.4vw, 104px); line-height: .95; letter-spacing: -.025em; color: var(--crema-luz); }
 .gx__title em { font-style: italic; color: var(--laton-claro); }
-.gx__lead { margin-top: 20px; max-width: 470px; font-size: clamp(15px, 1.3vw, 18px); line-height: 1.6; color: rgba(230, 216, 195, .74); }
+.gx__lead { margin-top: 20px; max-width: 560px; font-size: clamp(15px, 1.3vw, 18px); line-height: 1.6; color: rgba(230, 216, 195, .74); }
 .gx__foto { aspect-ratio: 4 / 3; overflow: hidden; background: var(--tabaco); }
 .gx__foto img { width: 100%; height: 100%; object-fit: cover; }
 
@@ -2457,8 +2457,6 @@ html.arma-panel [data-guia], html.arma-panel .wa-float { display: none; }
 @media (max-width: 520px) { .gx__cta div .btn { width: 100%; } }
 
 @media (min-width: 900px) {
-  .gx__hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); column-gap: clamp(40px, 6vw, 100px); }
-  .gx__foto { aspect-ratio: 5 / 4; }
   .gx__corto ul { grid-template-columns: repeat(3, 1fr); }
   .gx__corto li { padding: 34px 30px 34px 0; border-bottom: 0; border-right: 1px solid rgba(216, 195, 154, .14); }
   .gx__corto li + li { padding-left: 30px; }
@@ -2483,3 +2481,16 @@ html.arma-panel [data-guia], html.arma-panel .wa-float { display: none; }
 .pdp__envio b { font-weight: 600; color: var(--tinta); }
 .pdp__envio span { color: var(--tinta-suave); }
 .drawer__envio { font-size: 13px; line-height: 1.45; color: var(--crema-luz); border: 1px solid rgba(216, 195, 154, .3); padding: 10px 12px; }
+
+/* talle: «No sé mi talle», cómo medirte y la confirmación por WhatsApp */
+.pdp__talles .pdp__nose { width: auto; padding: 0 14px; font-size: 13px; letter-spacing: .02em; }
+.item__talles .item__nose { grid-column: 1 / -1; width: auto; padding: 0 10px; font-size: 12px; }
+.pdp__medir { margin-top: 10px; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }
+.pdp__medir summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; padding: 11px 0; font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--tinta); }
+.pdp__medir summary::-webkit-details-marker { display: none; }
+.pdp__medir summary::after { content: "+"; font-size: 18px; font-weight: 300; letter-spacing: 0; }
+.pdp__medir[open] summary::after { content: "−"; }
+.pdp__medir ol { counter-reset: m; display: grid; gap: 8px; padding: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--tinta-suave); }
+.pdp__medir li { counter-increment: m; display: grid; grid-template-columns: 22px 1fr; }
+.pdp__medir li::before { content: counter(m); font-family: var(--serif); color: var(--cognac); }
+.pdp__seguro { margin-top: 10px; font-size: 13px; color: var(--tinta); }

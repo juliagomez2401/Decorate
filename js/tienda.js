@@ -120,14 +120,22 @@
   const pideTalle = (s) => s.cat === 'pulseras' || (s.cat === 'cintos' && !esUnica(s));
   const tallesDe = (s) => (s.cat === 'cintos' ? TALLES_C : TALLES_P);
   const ayudaTalle = (s) => (s.cat !== 'cintos' ? 'Medí el contorno de tu muñeca: XS 13 a 14,5 cm · S 14,5 a 16 · M 16 a 17,5 · L 17,5 a 19 · XL 19 a 21. Regulable se ajusta a cualquier muñeca.'
-    : s.sub === 'funcionales' ? 'Tu talle es el largo en centímetros desde la hebilla hasta el agujero que usás. Si no lo sabés, escribinos por WhatsApp y lo vemos juntos.'
-    : 'Tu talle es tu medida de cintura menos 15: si tu cintura mide 100 cm, tu talle es 85. Si no lo sabés, escribinos por WhatsApp y lo vemos juntos.');
+    : s.sub === 'funcionales' ? 'Tu talle es el largo en centímetros desde la hebilla hasta el agujero que usás. Si no lo sabés, elegí «No sé mi talle».'
+    : 'Tu talle es tu medida de cintura menos 15: si tu cintura mide 100 cm, tu talle es 85. Si no lo sabés, elegí «No sé mi talle».');
+  // «No sé mi talle»: se pide igual y el talle se confirma por WhatsApp (el panel lo marca como «falta el talle»)
+  const NOSE = 'nose';
+  const nombreTalle = (t) => (t === NOSE ? 'talle a confirmar' : 'talle ' + t);
+  const medirse = (s) => (s.cat !== 'cintos' ? '' : `<details class="pdp__medir"><summary>Cómo medirte</summary><ol>
+    ${s.sub === 'funcionales'
+      ? '<li>Agarrá un cinto que ya uses y te quede bien.</li><li>Medí en centímetros desde donde se engancha la hebilla hasta el agujero que usás.</li><li>Esa medida es tu talle.</li>'
+      : '<li>Con una cinta métrica, medí tu cintura justo donde vas a llevar el cinto, sin apretar.</li><li>Restale 15: ese es tu talle. Si tu cintura mide 100 cm, tu talle es 85.</li><li>Si te da entre dos talles o tenés dudas, elegí «No sé mi talle».</li>'}
+  </ol></details>`);
   const agotada = (s) => s.estado === 'agotada';
   const enCarrito = (s) => Cart.items.some((i) => i.key === 'stock|' + s.id);
   function sumarStock(s, talle) {
     Cart.add({
       key: 'stock|' + s.id + (talle ? '|' + talle : ''), kind: 'stock', unica: esUnica(s), id: s.id, name: s.name,
-      detail: (esUnica(s) ? ['Pieza única'] : []).concat(['Código ' + s.id.toUpperCase()], talle ? ['Talle ' + talle] : s.talle && !pideTalle(s) ? ['Talle ' + s.talle] : [], s.confirmar ? ['Precio a confirmar'] : []),
+      detail: (esUnica(s) ? ['Pieza única'] : []).concat(['Código ' + s.id.toUpperCase()], talle === NOSE ? ['Talle a confirmar por WhatsApp'] : talle ? ['Talle ' + talle] : s.talle && !pideTalle(s) ? ['Talle ' + s.talle] : [], s.confirmar ? ['Precio a confirmar'] : []),
       min: s.min, max: s.max, confirmar: s.confirmar, foto: S.fotoStock(s.portada || s.fotos[0]), qty: 1,
     });
   }
@@ -153,13 +161,13 @@
     if (!s || agotada(s)) return;
     if (t) {
       sumarStock(s, t.dataset.talleCard);
-      box.innerHTML = `<p class="item__ok">En el carrito, talle ${esc(t.dataset.talleCard)}</p>`;
+      box.innerHTML = `<p class="item__ok">En el carrito, ${esc(nombreTalle(t.dataset.talleCard))}</p>`;
       S.openDrawer();
       setTimeout(() => { box.innerHTML = botonCard(s); }, 2600);
       return;
     }
     if (pideTalle(s)) {
-      box.innerHTML = `<div class="item__talles"><span>Elegí el talle</span><div>${tallesDe(s).map((x) => `<button type="button" data-talle-card="${x}">${x}</button>`).join('')}</div></div>`;
+      box.innerHTML = `<div class="item__talles"><span>Elegí el talle</span><div>${tallesDe(s).map((x) => `<button type="button" data-talle-card="${x}">${x}</button>`).join('')}<button type="button" class="item__nose" data-talle-card="${NOSE}">No sé mi talle</button></div></div>`;
       return;
     }
     if (esUnica(s) && enCarrito(s)) { S.openDrawer(); return; }
@@ -449,7 +457,7 @@
             ${s.confirmar ? '<p class="pdp__note">El precio exacto te lo confirmamos por WhatsApp.</p>' : ''}
             ${agotada(s) ? '<p class="pdp__stock pdp__stock--no"><span></span>Agotada por ahora. Escribinos y te avisamos cuando vuelva.</p>'
               : `<p class="pdp__stock"><span></span>${s.cat === 'cintos' && !esUnica(s) ? 'Se hace en tu talle' : `${esUnica(s) ? 'Pieza única · en stock' : 'En stock'}${pideTalle(s) ? ' · en todos los talles' : s.talle ? ` · talle ${s.talle}` : ''}`}</p>`}
-            ${!agotada(s) && pideTalle(s) ? `<div class="pdp__talles" data-talles><span class="pdp__talles-t">Talle</span><div role="radiogroup" aria-label="Talle">${tallesDe(s).map((x) => `<button type="button" role="radio" aria-checked="false" data-talle="${x}">${x}</button>`).join('')}</div><small>${ayudaTalle(s)}</small></div>` : ''}
+            ${!agotada(s) && pideTalle(s) ? `<div class="pdp__talles" data-talles><span class="pdp__talles-t">Talle</span><div role="radiogroup" aria-label="Talle">${tallesDe(s).map((x) => `<button type="button" role="radio" aria-checked="false" data-talle="${x}">${x}</button>`).join('')}<button type="button" role="radio" aria-checked="false" class="pdp__nose" data-talle="${NOSE}">No sé mi talle</button></div><small>${ayudaTalle(s)}</small>${medirse(s)}<p class="pdp__seguro">Antes de hacerlo te escribimos por WhatsApp y confirmamos el talle con vos. <b>Y si no te queda, te lo ajustamos sin costo.</b></p></div>` : ''}
             ${agotada(s) ? '' : `<div class="pdp__buy pdp__buy--one" data-buy>
               <button type="button" class="btn" data-add-stock>Agregar al carrito</button>
             </div>`}
@@ -486,7 +494,7 @@
         if (pideTalle(s) && !talle) { msg.textContent = 'Elegí tu talle primero.'; S.scrollToEl ? S.scrollToEl($('[data-talles]', pdpEl), -140) : $('[data-talles]', pdpEl).scrollIntoView({ block: 'center' }); return; }
         if (esUnica(s) && enCarrito(s)) { msg.textContent = 'Ya está en tu carrito.'; S.openDrawer(); return; }
         sumarStock(s, pideTalle(s) ? talle : null);
-        msg.textContent = pideTalle(s) ? `En el carrito, talle ${talle}.` : 'Agregado al carrito.';
+        msg.textContent = pideTalle(s) ? `En el carrito, ${nombreTalle(talle)}.` : 'Agregado al carrito.';
         S.openDrawer();
       });
       const gal = $('[data-gallery]', pdpEl);
@@ -763,7 +771,7 @@
       <ul class="cx__trust">
         <li><b>No se cobra nada en la web.</b> Pagás cuando coordinamos.</li>
         <li><b>Te escribimos por WhatsApp</b> para acordar la fecha y la entrega.</li>
-        <li><b>Hecho a mano en Uruguay.</b> <a class="link" href="cambios-y-devoluciones.html">Cambios y devoluciones</a></li>
+        <li><b>Si no te queda, te lo ajustamos</b> sin costo. <a class="link" href="cambios-y-devoluciones.html">Cambios y devoluciones</a></li>
       </ul>`;
 
     // guarda el pedido en la base (con las fotos 3D) y muestra la confirmación;

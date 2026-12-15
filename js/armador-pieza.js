@@ -72,7 +72,7 @@
         // el funcional va a medida exacta: el contorno donde se usa (la faja sigue con talle)
         { key: 'medida', label: 'Medida', tipo: 'medida', titulo: 'Tu medida', si: (st) => st.tipo === 'funcional', min: 50, max: 160,
           hint: 'Si tenés un cinto que te quede bien, medilo estirado desde donde se engancha la hebilla hasta el agujero que usás. Si no, pasá un centímetro por las presillas del pantalón, donde lo vas a usar.' },
-        { key: 'talle', label: 'Talle', si: (st) => st.tipo !== 'funcional', titulo: 'Tu talle', hint: 'Tu talle es tu medida de cintura menos 15. Por ejemplo, si tu cintura mide 100 cm, tu talle es 85. Si no lo sabés, elegí «No sé mi talle».', opciones: () => TALLES_CINTO },
+        { key: 'talle', label: 'Talle', si: (st) => st.tipo !== 'funcional', titulo: 'Tu talle', hint: 'Tu talle es tu medida de cintura menos 15. Por ejemplo, si tu cintura mide 100 cm, tu talle es 85. Si no lo sabés, elegí «No sé mi talle». Y si no te queda, te lo ajustamos sin costo.', opciones: () => TALLES_CINTO },
       ],
       describir: (st) => [
         find(D.tipos, st.tipo) && (st.tipo === 'decorativo' ? 'Faja' + (st.forma ? ' ' + { recta: 'recta', asimetrica: 'asimétrica', mono: 'moño', cruzada: 'cruzada' }[st.forma] : '') : 'Cinto funcional'),
