@@ -1064,3 +1064,17 @@ input[name="precio_final"] { -moz-appearance: textfield; }
 .pn-mf--pr .pn-mf__in input { width: 100%; }
 .pn-mf__campos--m2 { grid-template-columns: 1fr; }
 .pn-mf__campos--m2 label { grid-template-columns: 1fr 96px; align-items: center; }
+
+/* Finanzas: las cifras se abren y muestran lo que suman */
+.pn-cifra--ver { cursor: pointer; }
+.pn-cifra__ver { margin-top: -4px; font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--cognac); }
+.pn-fdet { margin: -12px 0 16px; }
+.pn-fdet__tot { font: 400 24px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.pn-fdet__cats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 8px; font-size: 13px; color: var(--suave); }
+.pn-fdet__cats b { color: var(--tinta); font-weight: 600; margin-left: 4px; }
+.pn-fdet .pn-mov:last-child { border-bottom: 0; }
+[data-fin-det] .pn-mov[data-abrir] { grid-template-columns: minmax(0, 1fr) auto; }
+.pn-fmeses { margin-bottom: 16px; }
+.pn-barras--doce { grid-template-columns: repeat(12, minmax(0, 1fr)); height: 230px; }
+@media (max-width: 700px) { .pn-barras--doce { overflow-x: auto; grid-template-columns: repeat(12, 56px); } }
+.pn-rep__cierre { margin-top: 12px; padding: 12px 14px; background: var(--hueso, #ece0ce); font-size: 14px; color: var(--tinta); }

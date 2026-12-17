@@ -1127,7 +1127,7 @@
   const catG = (id) => String(id || 'otro').split(',').map((x) => (CATS_G.find((c) => c[0] === x) || [, 'Otro'])[1]).join(' y ');
   const nombreMes = (ym, corto) => new Date(ym + '-15T12:00:00').toLocaleDateString('es-UY', corto ? { month: 'short' } : { month: 'long', year: 'numeric' }).replace('.', '').replace(' de ', ' ').replace(/^./, (l) => l.toUpperCase());
   const mesAntes = (ym, n) => { const d = new Date(ym + '-15T12:00:00'); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 7); };
-  let gastos = [], finMes = hoy().slice(0, 7), sinGastos = false, finDesde = null, cajaMovs = [], sinCaja = false;
+  let gastos = [], finMes = hoy().slice(0, 7), finVer = null, sinGastos = false, finDesde = null, cajaMovs = [], sinCaja = false;
 
   async function cargarFin() {
     const [, g, aj, cj] = await Promise.all([traerPedidos(), api('gastos?select=*&order=fecha.desc,id.desc&limit=3000').catch((e) => { if (/42P01|does not exist|404|PGRST205/.test(String(e.message))) return null; throw e; }),
@@ -1174,139 +1174,112 @@
     $('[data-fin-mes]').innerHTML = meses.map((m) => `<option value="${m}" ${m === finMes ? 'selected' : ''}>${nombreMes(m)}</option>`).join('');
     const entMes = ent.filter(del(finMes)), gasMes = gas.filter(del(finMes));
     const entro = entMes.reduce((s, x) => s + x.monto, 0), gasto = gasMes.reduce((s, g) => s + g.monto, 0);
-    const porCobrar = pedidos.filter(activo).filter(debe).reduce((s, p) => s + precioFijo(p) - cobradoDe(p), 0);
-    $('[data-fin-cifras]').innerHTML = cifra(entro, 'Entró', `${entMes.length} ${entMes.length === 1 ? 'pago' : 'pagos'} de pedidos`, '', true)
-      + cifra(gasto, 'Se gastó', `${gasMes.length} ${gasMes.length === 1 ? 'gasto' : 'gastos'}`, '', true)
-      + cifra(entro - gasto, 'Quedó', entro - gasto < 0 ? 'Se gastó más de lo que entró' : 'Lo que entró menos lo gastado', entro - gasto < 0 ? 'alerta' : 'oscura', true)
-      + cifra(reparto(ent, gas).falta, 'Falta repartir', 'Lo que todavía no cobró cada uno', '', true);
-    pintarCaja(ent, gas, porCobrar);
+    const deben = pedidos.filter(activo).filter(debe), porCobrar = deben.reduce((s, p) => s + precioFijo(p) - cobradoDe(p), 0);
+    const boton = (id, n, t, sub, mod) => `<button type="button" role="tab" class="pn-cifra pn-cifra--ver${mod ? ' pn-cifra--' + mod : ''}" aria-selected="${finVer === id}" data-fin-ver="${id}"><span class="pn-cifra__n" data-contar="${n}" data-dinero="1">${money(n)}</span><span class="pn-cifra__t">${t}<span class="pn-cifra__s">${sub}</span></span><span class="pn-cifra__ver">${finVer === id ? 'Cerrar' : 'Ver'}</span></button>`;
+    $('[data-fin-cifras]').innerHTML = boton('entro', entro, 'Entró', `${entMes.length} ${entMes.length === 1 ? 'pago' : 'pagos'} de pedidos`)
+      + boton('gasto', gasto, 'Se gastó', `${gasMes.length} ${gasMes.length === 1 ? 'gasto' : 'gastos'}`)
+      + cifra(entro - gasto, entro - gasto < 0 ? 'Perdimos' : 'Ganamos', 'Lo que entró menos lo gastado', entro - gasto < 0 ? 'alerta' : 'oscura', true)
+      + boton('cobrar', porCobrar, 'Falta cobrar', `${deben.length} ${deben.length === 1 ? 'pedido en curso' : 'pedidos en curso'}`);
 
-    // mes a mes: lo que entró y lo que se gastó, los últimos 6 meses
-    const seis = Array.from({ length: 6 }, (_, i) => mesAntes(finMes, 5 - i)).map((m) => ({ m, e: ent.filter(del(m)).reduce((s, x) => s + x.monto, 0), g: gas.filter(del(m)).reduce((s, x) => s + x.monto, 0) }));
-    const tope = Math.max(1, ...seis.flatMap((x) => [x.e, x.g]));
+    // el detalle de la cifra tocada, justo abajo
+    const det = $('[data-fin-det]');
+    det.hidden = !finVer;
+    if (finVer === 'entro') {
+      det.innerHTML = `<div class="pn-caja__t"><h2>Lo que entró en ${nombreMes(finMes).toLowerCase()}</h2><b class="pn-fdet__tot">${money(entro)}</b></div>
+        ${entMes.length ? entMes.sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))).map((x) => `
+        <button type="button" class="pn-mov" data-abrir="${x.p.id}">
+          <span class="pn-mov__txt"><b>${esc(x.p.nombre)}</b><span>${fecha(x.fecha)} · ${codigo(x.p.id)} · ${MEDIO[x.medio] || esc(x.medio || '')}${pagosDe(x.p).length > 1 ? ' · uno de sus pagos' : ''}</span></span>
+          <span class="pn-mov__v pn-mov__v--mas">${money(x.monto)}</span>
+        </button>`).join('') : '<p class="pn-vacio pn-vacio--chico">No entraron pagos en este mes. Los pagos se anotan en cada pedido.</p>'}`;
+    } else if (finVer === 'gasto') {
+      const porCat = CATS_G.map(([id, n]) => ({ n, v: Math.round(gasMes.filter((g) => catsDe(g).includes(id)).reduce((t, g) => t + g.monto / catsDe(g).length, 0)) })).filter((x) => x.v).sort((x, y) => y.v - x.v);
+      det.innerHTML = `<div class="pn-caja__t"><h2>Lo que se gastó en ${nombreMes(finMes).toLowerCase()}</h2><b class="pn-fdet__tot">${money(gasto)}</b></div>
+        ${porCat.length ? `<p class="pn-fdet__cats">${porCat.map((x) => `<span>${x.n} <b>${money(x.v)}</b></span>`).join('')}</p>` : ''}
+        ${gasMes.length ? gasMes.map((g) => `
+        <button type="button" class="pn-mov" data-gasto="${g.id}">
+          <span class="pn-mov__img">${g.ticket ? `<img data-ticket="${esc(g.ticket)}" alt="">` : ''}</span>
+          <span class="pn-mov__txt"><b>${esc(g.detalle || catG(g.categoria))}</b><span>${fecha(g.fecha)} · ${catG(g.categoria)} · ${g.pago ? 'pagó ' + esc(g.pago) : 'plata del negocio'}${g.ticket ? '' : ' · sin ticket'}</span></span>
+          <span class="pn-mov__v">${money(g.monto)}</span>
+        </button>`).join('') : `<p class="pn-vacio pn-vacio--chico">${sinGastos ? 'Falta el paso 12 en Supabase.' : 'Nada cargado en este mes. Con «Cargar gasto» sacás la foto del ticket desde el celular.'}</p>`}`;
+      pintarTickets(det);
+    } else if (finVer === 'cobrar') {
+      det.innerHTML = `<div class="pn-caja__t"><h2>Lo que falta cobrar</h2><b class="pn-fdet__tot">${money(porCobrar)}</b></div>
+        ${deben.length ? deben.map((q) => `
+        <button type="button" class="pn-mov" data-abrir="${q.id}">
+          <span class="pn-mov__txt"><b>${esc(q.nombre)}</b><span>${codigo(q.id)} · precio ${money(precioFijo(q))}${cobradoDe(q) ? ' · pagó ' + money(cobradoDe(q)) : ''}</span></span>
+          <span class="pn-mov__v">${money(precioFijo(q) - cobradoDe(q))}</span>
+        </button>`).join('') : '<p class="pn-vacio pn-vacio--chico">No hay pedidos con plata pendiente.</p>'}`;
+    }
+
+    pintarCaja(entMes, gasMes);
+
+    // mes a mes: lo que entró y lo que se gastó, el último año
+    const doce = Array.from({ length: 12 }, (_, i) => mesAntes(finMes, 11 - i)).map((m) => ({ m, e: ent.filter(del(m)).reduce((t, x) => t + x.monto, 0), g: gas.filter(del(m)).reduce((t, x) => t + x.monto, 0) }));
+    const tope = Math.max(1, ...doce.flatMap((x) => [x.e, x.g]));
     $('[data-fin-ley]').innerHTML = '<span><i class="pn-ley__e"></i>Entró</span><span><i class="pn-ley__g"></i>Se gastó</span>';
-    $('[data-fin-meses]').innerHTML = `<div class="pn-barras">${seis.map((x) => `
+    $('[data-fin-meses]').innerHTML = `<div class="pn-barras pn-barras--doce">${doce.map((x) => `
       <button type="button" class="pn-barras__mes${x.m === finMes ? ' es-actual' : ''}" data-ir-mes="${x.m}" aria-label="${nombreMes(x.m)}: entró ${money(x.e)}, se gastó ${money(x.g)}">
         <span class="pn-barras__tip">Entró ${money(x.e)}<br>Se gastó ${money(x.g)}</span>
         <span class="pn-barras__par"><i class="pn-barras__e" style="height:${x.e / tope * 100}%"></i><i class="pn-barras__g" style="height:${x.g / tope * 100}%"></i></span>
         <span class="pn-barras__t">${nombreMes(x.m, true)}</span><span class="pn-barras__q${x.e - x.g < 0 ? ' es-neg' : ''}">${x.e || x.g ? money(x.e - x.g) : '—'}</span>
       </button>`).join('')}</div><p class="pn-barras__ayuda">Abajo de cada mes, lo que quedó. Tocá un mes para verlo.</p>`;
-
-    // en qué se gastó este mes
-    const porCat = CATS_G.map(([id, n]) => ({ n, v: Math.round(gasMes.filter((g) => catsDe(g).includes(id)).reduce((s, g) => s + g.monto / catsDe(g).length, 0)) })).filter((x) => x.v).sort((a, b) => b.v - a.v);
-    $('[data-fin-cats]').innerHTML = sinGastos ? '<p class="pn-vacio pn-vacio--chico">Falta correr en Supabase el SQL del paso 12 (12-finanzas-y-taller.sql) para cargar gastos.</p>'
-      : porCat.length ? `<div class="pn-rank">${porCat.map((x) => `<div class="pn-rank__f"><span class="pn-rank__n">${x.n}</span><span class="pn-rank__b"><i style="width:${x.v / porCat[0].v * 100}%"></i></span><span class="pn-rank__v">${money(x.v)}<small>${Math.round(x.v / gasto * 100)}%</small></span></div>`).join('')}</div>`
-      : '<p class="pn-vacio pn-vacio--chico">No hay gastos cargados en este mes.</p>';
-
-    $('[data-fin-ng]').textContent = gasMes.length ? money(gasto) : '';
-    $('[data-fin-ne]').textContent = entMes.length ? money(entro) : '';
-    $('[data-fin-gastos]').innerHTML = gasMes.length ? gasMes.map((g) => `
-      <button type="button" class="pn-mov" data-gasto="${g.id}">
-        <span class="pn-mov__img">${g.ticket ? `<img data-ticket="${esc(g.ticket)}" alt="">` : ''}</span>
-        <span class="pn-mov__txt"><b>${esc(g.detalle || catG(g.categoria))}</b><span>${fecha(g.fecha)} · ${catG(g.categoria)}${g.pago ? ' · pagó ' + esc(g.pago) : ''}${g.ticket ? '' : ' · sin ticket'}</span></span>
-        <span class="pn-mov__v">${money(g.monto)}</span>
-      </button>`).join('') : `<p class="pn-vacio pn-vacio--chico">${sinGastos ? 'Falta el paso 12 en Supabase.' : 'Nada cargado en este mes. Con «Cargar gasto» sacás la foto del ticket desde el celular.'}</p>`;
-    $('[data-fin-entradas]').innerHTML = entMes.length ? entMes.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((x) => `
-      <button type="button" class="pn-mov" data-abrir="${x.p.id}">
-        <span class="pn-mov__txt"><b>${esc(x.p.nombre)}</b><span>${fecha(x.fecha)} · ${codigo(x.p.id)} · ${MEDIO[x.medio] || esc(x.medio || '')}</span></span>
-        <span class="pn-mov__v pn-mov__v--mas">${money(x.monto)}</span>
-      </button>`).join('') : '<p class="pn-vacio pn-vacio--chico">No entraron pagos en este mes.</p>';
-    pintarTickets($('[data-fin-gastos]'));
+    const bd = $('.pn-barras--doce'); if (bd) bd.scrollLeft = bd.scrollWidth;   // en el celular, que arranque en el mes elegido
     if (animar) { contar($('[data-fin-cifras]')); animar = false; }
   }
   $('[data-fin-mes]').addEventListener('change', (e) => { finMes = e.target.value; pintarFin(); });
   $('[data-vista="finanzas"]').addEventListener('click', (e) => {
     const m = e.target.closest('[data-ir-mes]'); if (m) { finMes = m.dataset.irMes; pintarFin(); return; }
+    const v = e.target.closest('[data-fin-ver]'); if (v) { finVer = finVer === v.dataset.finVer ? null : v.dataset.finVer; pintarFin(); if (finVer) $('[data-fin-det]').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
     const g = e.target.closest('[data-gasto]'); if (g) { abrirGasto(gastos.find((x) => x.id === +g.dataset.gasto)); return; }
     if (e.target.closest('[data-fin-arranque]')) { cambiarArranque(); return; }
-    if (e.target.closest('[data-caja-nuevo]')) { abrirCaja(null); return; }
-    const cj = e.target.closest('[data-caja]'); if (cj) { abrirCaja(cajaMovs.find((x) => x.id === +cj.dataset.caja)); return; }
     const a = e.target.closest('[data-abrir]'); if (a) abrir(+a.dataset.abrir);
   });
   $('[data-gasto-nuevo]').addEventListener('click', () => { if (sinGastos) aviso('Falta correr en Supabase el SQL del paso 12 (12-finanzas-y-taller.sql).', true); else abrirGasto(null); });
 
-  // la ganancia (lo cobrado menos lo gastado) se reparte 70/30 entre Julia y Santiago, a medida que entra.
-  // No hay caja: si alguno pone plata de su bolsillo para un gasto, se le devuelve primero.
+  // cada mes se reparte todo: lo que entró menos lo gastado, 70% Julia y 30% Santiago.
+  // No queda plata en el negocio. Si alguno pagó un gasto de su bolsillo, se le devuelve en ese mismo reparto.
   const REPARTO = [['Julia', 0.7], ['Santiago', 0.3]];
-  const cajaDesde = () => cajaMovs.filter((x) => !finDesde || String(x.fecha) >= finDesde);
-  function reparto(ent, gas) {
-    const cs = cajaDesde(), gan = ent.reduce((s, x) => s + x.monto, 0) - gas.reduce((s, x) => s + x.monto, 0);
-    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...cs.map((x) => x.quien), ...gas.map((g) => g.pago).filter(Boolean)])];
-    const gente = nombres.map((q) => {
+  function reparto(entMes, gasMes) {
+    const e = entMes.reduce((t, x) => t + x.monto, 0), g = gasMes.reduce((t, x) => t + (Number(x.monto) || 0), 0), gan = e - g;
+    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...gasMes.map((x) => x.pago).filter(Boolean)])];
+    let resto = gan;
+    const gente = nombres.map((q, i) => {
       const pct = (REPARTO.find(([n]) => n === q) || [q, 0])[1];
-      const pagoG = gas.filter((g) => g.pago === q).reduce((s, g) => s + (Number(g.monto) || 0), 0);
-      const puso = pagoG + cs.filter((x) => x.quien === q && x.tipo === 'aporte').reduce((s, x) => s + x.monto, 0), cobro = cs.filter((x) => x.quien === q && x.tipo === 'retiro').reduce((s, x) => s + x.monto, 0);
-      const parte = Math.round(gan * pct);
-      return { q, pct, puso, cobro, parte, falta: puso + parte - cobro };
-    }).filter((x) => x.pct || x.puso || x.cobro);
-    return { gan, gente, falta: gente.reduce((s, x) => s + Math.max(0, x.falta), 0) };
+      const parte = i === REPARTO.length - 1 ? resto : Math.round(gan * pct); resto -= parte;   // así las partes suman justo
+      const puso = gasMes.filter((x) => x.pago === q).reduce((t, x) => t + (Number(x.monto) || 0), 0);
+      return { q, pct, parte, puso, neto: parte + puso };
+    }).filter((x) => x.pct || x.puso);
+    return { e, g, gan, gente };
   }
-  function pintarCaja(ent, gas, porCobrar) {
-    const c = $('[data-fin-caja]');
-    if (sinCaja) { c.innerHTML = '<p class="pn-ayuda">Para el reparto y la fecha de arranque, falta correr en Supabase el SQL del paso 13.</p>'; return; }
-    const cs = cajaDesde(), R = reparto(ent, gas);
-    const e = ent.reduce((s, x) => s + x.monto, 0), g = gas.reduce((s, x) => s + x.monto, 0);
-    c.innerHTML = `<div class="pn-caja__t"><h2>Reparto de la ganancia</h2><button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-caja-nuevo>Anotar</button></div>
-      <p class="pn-caja__sub">${finDesde ? `Desde el ${fechaLarga(finDesde)}. ` : ''}Lo que se cobró de los pedidos, menos los gastos, se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si alguno pagó un gasto de su bolsillo, se le devuelve antes.</p>
+  function pintarCaja(entMes, gasMes) {
+    const c = $('[data-fin-caja]'), R = reparto(entMes, gasMes), mes = nombreMes(finMes).toLowerCase();
+    const reciben = R.gente.filter((x) => x.neto > 0), ponen = R.gente.filter((x) => x.neto < 0);
+    const lista = (xs) => xs.map((x) => `${esc(x.q)} ${money(Math.abs(x.neto))}`).join(' y ');
+    const partes = [...reciben.map((x) => `${esc(x.q)} recibe ${money(x.neto)}`), ...ponen.map((x) => `${esc(x.q)} pone ${money(-x.neto)}`)];
+    const cierre = !R.e && !R.g ? 'En este mes no entró ni se gastó nada.'
+      : partes.length ? `Para cerrar ${mes}: ${partes.join(partes.length > 2 ? ', ' : ' y ')}.` : `En ${mes} quedaron en cero.`;
+    c.innerHTML = `<div class="pn-caja__t"><h2>Reparto de ${mes}</h2></div>
+      <p class="pn-caja__sub">Todo lo que se ganó en el mes se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si alguno pagó un gasto de su bolsillo, se le devuelve en el mismo reparto.</p>
       <div class="pn-plata__in">
         <div class="pn-cuenta">
-          <div><span>Se cobró de pedidos</span><b>${money(e)}</b></div>
-          <div><span>Gastos</span><b>${g ? '−' + money(g) : money(0)}</b></div>
-          <div class="pn-cuenta__total${R.gan < 0 ? ' es-neg' : ''}"><span>${R.gan < 0 ? 'Pérdida' : 'Ganancia'}</span><b>${money(Math.abs(R.gan))}</b></div>
-          ${porCobrar ? `<p class="pn-ayuda">Y faltan cobrar ${money(porCobrar)} de los pedidos en curso.</p>` : ''}
+          <div><span>Entró</span><b>${money(R.e)}</b></div>
+          <div><span>Se gastó</span><b>${R.g ? '−' + money(R.g) : money(0)}</b></div>
+          <div class="pn-cuenta__total${R.gan < 0 ? ' es-neg' : ''}"><span>${R.gan < 0 ? 'Perdimos' : 'Ganamos'}</span><b>${money(Math.abs(R.gan))}</b></div>
         </div>
         <div>
           <div class="pn-rep">${R.gente.map((x) => `<div class="pn-cuenta pn-rep__p">
             <p class="pn-rep__n">${esc(x.q)}${x.pct ? ` <small>${Math.round(x.pct * 100)}%</small>` : ''}</p>
-            <div><span>Su ${x.parte < 0 ? 'parte de la pérdida' : 'parte'}</span><b>${x.parte < 0 ? '−' + money(-x.parte) : money(x.parte)}</b></div>
-            ${x.puso ? `<div><span>Pagó gastos de su bolsillo</span><b>+${money(x.puso)}</b></div>` : ''}
-            <div><span>Ya cobró</span><b>${x.cobro ? '−' + money(x.cobro) : money(0)}</b></div>
-            <div class="pn-cuenta__total${x.falta < 0 ? ' es-neg' : ''}"><span>${x.falta > 0 ? 'Le falta cobrar' : x.falta < 0 ? 'Cobró de más' : 'Está al día'}</span><b>${money(Math.abs(x.falta))}</b></div>
+            <div><span>${x.parte < 0 ? 'Su parte de la pérdida' : 'Su parte de la ganancia'}</span><b>${x.parte < 0 ? '−' + money(-x.parte) : money(x.parte)}</b></div>
+            <div><span>Pagó gastos de su bolsillo</span><b>${x.puso ? '+' + money(x.puso) : money(0)}</b></div>
+            <div class="pn-cuenta__total${x.neto < 0 ? ' es-neg' : ''}"><span>${x.neto > 0 ? 'Recibe' : x.neto < 0 ? 'Tiene que poner' : 'Queda en cero'}</span><b>${money(Math.abs(x.neto))}</b></div>
           </div>`).join('')}</div>
-          <h3 class="pn-bloque__t pn-rep__movs">Lo anotado</h3>
-          ${cs.length ? cs.slice(0, 10).map((x) => `<button type="button" class="pn-mov" data-caja="${x.id}"><span class="pn-mov__txt"><b>${x.tipo === 'aporte' ? `${esc(x.quien)} puso plata` : `${esc(x.quien)} cobró su parte`}</b><span>${fecha(x.fecha)}${x.nota ? ' · ' + esc(x.nota) : ''}</span></span><span class="pn-mov__v${x.tipo === 'aporte' ? ' pn-mov__v--mas' : ''}">${money(x.monto)}</span></button>`).join('')
-            : '<p class="pn-ayuda">Todavía no hay nada anotado. Cada vez que alguno se lleva su parte, anotalo acá. Lo que alguno paga de su bolsillo se marca al cargar el gasto.</p>'}
+          <p class="pn-rep__cierre">${cierre}</p>
         </div>
       </div>`;
   }
-  function abrirCaja(x) {
-    const nuevo = !x; x = x || { fecha: hoy(), tipo: 'retiro', quien: 'Julia', monto: '', nota: '' };
-    abrirHoja(`<p class="pn-hoja__cod">Reparto de la ganancia</p><h2 id="hoja-t">${nuevo ? 'Anotar' : esc(x.quien) + (x.tipo === 'aporte' ? ' puso plata' : ' cobró su parte')}</h2>
-      <form data-form-caja>
-        <div class="pn-bloque">
-          <div class="pn-seg" role="radiogroup">${[['retiro', 'Cobró su parte'], ['aporte', 'Puso plata (sin gasto cargado)']].map(([v, n]) => `<label><input type="radio" name="tipo" value="${v}" ${x.tipo === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
-        </div>
-        <div class="pn-bloque">
-          <div class="pn-campos">
-            <label>Quién <select name="quien">${[...new Set(['Julia', 'Santiago', x.quien])].map((q) => `<option ${q === x.quien ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select></label>
-            <label>Monto ($) <input name="monto" type="number" min="1" step="1" inputmode="numeric" required value="${x.monto}"></label>
-            <label>Fecha <input name="fecha" type="date" required value="${x.fecha}"></label>
-            <label>Para qué <input name="nota" maxlength="200" value="${esc(x.nota || '')}" placeholder="Ej.: su parte de diciembre"></label>
-          </div>
-        </div>
-        <div class="pn-pie"><button class="pn-btn" type="submit">Guardar</button>${nuevo ? '' : '<div class="pn-pie__links"><button class="pn-link pn-link--peligro" type="button" data-caja-borrar>Borrar</button></div>'}</div>
-      </form>`);
-    const f = $('[data-form-caja]', cuerpo);
-    f.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const d = { tipo: f.tipo.value, quien: f.quien.value, monto: num(f.monto.value), fecha: f.fecha.value, nota: f.nota.value.trim() || null };
-      try {
-        if (nuevo) { const [r] = await api('caja', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(d) }); cajaMovs.unshift(r); }
-        else { const [r] = await api(`caja?id=eq.${x.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(d) }); Object.assign(x, r); }
-        cajaMovs.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id);
-        cerrarHoja(); pintarFin(); aviso('Guardado.');
-      } catch (err) { aviso(errorDe(err), true); }
-    });
-    const b = $('[data-caja-borrar]', cuerpo);
-    if (b) b.addEventListener('click', async () => {
-      if (!confirm('¿Borrar este movimiento? No se puede deshacer.')) return;
-      try { await api(`caja?id=eq.${x.id}`, { method: 'DELETE' }); cajaMovs = cajaMovs.filter((y) => y.id !== x.id); cerrarHoja(); pintarFin(); aviso('Borrado.'); }
-      catch (err) { aviso(errorDe(err), true); }
-    });
-  }
   function cambiarArranque() {
     abrirHoja(`<p class="pn-hoja__cod">Finanzas</p><h2 id="hoja-t">Desde cuándo cuentan</h2>
-      <p class="pn-hoja__sub">Las cuentas (lo que entró, lo gastado y la caja) arrancan este día. Lo anterior queda guardado, pero no se suma.</p>
+      <p class="pn-hoja__sub">Las cuentas (lo que entró y lo gastado) arrancan este día. Lo anterior queda guardado, pero no se suma.</p>
       <form data-form-arranque><div class="pn-bloque"><label>Fecha de arranque <input type="date" name="d" required value="${finDesde || hoy()}"></label></div>
       <div class="pn-pie"><button class="pn-btn" type="submit">Guardar</button></div></form>`);
     $('[data-form-arranque]', cuerpo).addEventListener('submit', async (ev) => {
@@ -1319,7 +1292,7 @@
   }
 
   function abrirGasto(g) {
-    const nuevo = !g; g = g || { fecha: hoy(), monto: '', categoria: 'cuero', detalle: '', ticket: null };
+    const nuevo = !g; g = g || { fecha: hoy(), monto: '', categoria: '', detalle: '', ticket: null };
     let ticket = g.ticket;
     abrirHoja(`
       <p class="pn-hoja__cod">${nuevo ? 'Gasto nuevo' : 'Gasto · ' + fecha(g.fecha)}</p>
