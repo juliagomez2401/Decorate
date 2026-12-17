@@ -1211,7 +1211,7 @@
         </button>`).join('') : '<p class="pn-vacio pn-vacio--chico">No hay pedidos con plata pendiente.</p>'}`;
     }
 
-    pintarCaja(entMes, gasMes);
+    pintarCaja(ent, gas);
 
     // mes a mes: lo que entró y lo que se gastó, el último año
     const doce = Array.from({ length: 12 }, (_, i) => mesAntes(finMes, 11 - i)).map((m) => ({ m, e: ent.filter(del(m)).reduce((t, x) => t + x.monto, 0), g: gas.filter(del(m)).reduce((t, x) => t + x.monto, 0) }));
@@ -1236,44 +1236,69 @@
   });
   $('[data-gasto-nuevo]').addEventListener('click', () => { if (sinGastos) aviso('Falta correr en Supabase el SQL del paso 12 (12-finanzas-y-taller.sql).', true); else abrirGasto(null); });
 
-  // cada mes se reparte todo: lo que entró menos lo gastado, 70% Julia y 30% Santiago.
-  // No queda plata en el negocio. Si alguno pagó un gasto de su bolsillo, se le devuelve en ese mismo reparto.
+  // El reparto va mes a mes, desde la fecha de arranque:
+  // - lo que entra queda junto, y de ahí salen los gastos pagados con plata del negocio;
+  // - lo que alguno pagó de su bolsillo queda anotado como algo que el negocio le debe;
+  // - mientras lo que hay no alcance para devolver todo eso, se está en pérdida: no se devuelve ni se reparte nada,
+  //   y todo pasa al mes siguiente;
+  // - cuando alcanza: primero se devuelve a cada uno lo que puso, y lo que sobra se reparte 70% Julia y 30% Santiago.
   const REPARTO = [['Julia', 0.7], ['Santiago', 0.3]];
-  function reparto(entMes, gasMes) {
-    const e = entMes.reduce((t, x) => t + x.monto, 0), g = gasMes.reduce((t, x) => t + (Number(x.monto) || 0), 0), gan = e - g;
-    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...gasMes.map((x) => x.pago).filter(Boolean)])];
-    let resto = gan;
-    const gente = nombres.map((q, i) => {
-      const pct = (REPARTO.find(([n]) => n === q) || [q, 0])[1];
-      const parte = i === REPARTO.length - 1 ? resto : Math.round(gan * pct); resto -= parte;   // así las partes suman justo
-      const puso = gasMes.filter((x) => x.pago === q).reduce((t, x) => t + (Number(x.monto) || 0), 0);
-      return { q, pct, parte, puso, neto: parte + puso };
-    }).filter((x) => x.pct || x.puso);
-    return { e, g, gan, gente };
+  function reparto(ent, gas, hasta) {
+    const ym = (x) => String(x.fecha || '').slice(0, 7);
+    const meses = [...new Set([...ent.map(ym), ...gas.map(ym)])].filter((m) => /^\d{4}-\d{2}$/.test(m) && m <= hasta).sort();
+    let caja = 0, debe = {}, R = null;
+    for (const m of [...meses, ...(meses.includes(hasta) ? [] : [hasta])].sort()) {
+      const eM = ent.filter((x) => ym(x) === m), gM = gas.filter((x) => ym(x) === m);
+      const e = eM.reduce((t, x) => t + x.monto, 0), g = gM.reduce((t, x) => t + (Number(x.monto) || 0), 0);
+      const cajaAntes = caja, debeAntes = { ...debe };
+      caja += e - gM.filter((x) => !x.pago).reduce((t, x) => t + (Number(x.monto) || 0), 0);
+      const pusoMes = {};
+      gM.filter((x) => x.pago).forEach((x) => { pusoMes[x.pago] = (pusoMes[x.pago] || 0) + (Number(x.monto) || 0); debe[x.pago] = (debe[x.pago] || 0) + (Number(x.monto) || 0); });
+      const totDebe = Object.values(debe).reduce((t, v) => t + v, 0), sobra = caja - totDebe;
+      const nombres = [...new Set([...REPARTO.map(([n]) => n), ...Object.keys(debe)])];
+      let gente = [], ganancia = 0;
+      if (sobra > 0) {
+        ganancia = sobra; let resto = sobra;
+        gente = nombres.map((q, i) => {
+          const pct = (REPARTO.find(([n]) => n === q) || [q, 0])[1];
+          const parte = i === REPARTO.length - 1 ? resto : Math.round(sobra * pct); resto -= parte;
+          return { q, pct, devuelve: debe[q] || 0, parte, recibe: (debe[q] || 0) + parte };
+        }).filter((x) => x.pct || x.devuelve);
+        caja = 0; debe = {};
+      }
+      R = { e, g, cajaAntes, debeAntes, caja, debe: { ...debe }, pusoMes, falta: sobra < 0 ? -sobra : 0, ganancia, gente, reparte: sobra > 0 };
+    }
+    return R;
   }
-  function pintarCaja(entMes, gasMes) {
-    const c = $('[data-fin-caja]'), R = reparto(entMes, gasMes), mes = nombreMes(finMes).toLowerCase();
-    const reciben = R.gente.filter((x) => x.neto > 0), ponen = R.gente.filter((x) => x.neto < 0);
-    const lista = (xs) => xs.map((x) => `${esc(x.q)} ${money(Math.abs(x.neto))}`).join(' y ');
-    const partes = [...reciben.map((x) => `${esc(x.q)} recibe ${money(x.neto)}`), ...ponen.map((x) => `${esc(x.q)} pone ${money(-x.neto)}`)];
-    const cierre = !R.e && !R.g ? 'En este mes no entró ni se gastó nada.'
-      : partes.length ? `Para cerrar ${mes}: ${partes.join(partes.length > 2 ? ', ' : ' y ')}.` : `En ${mes} quedaron en cero.`;
+  function pintarCaja(ent, gas) {
+    const c = $('[data-fin-caja]'), R = reparto(ent, gas, finMes), mes = nombreMes(finMes).toLowerCase();
+    const pendAntes = Object.values(R.debeAntes).reduce((t, v) => t + v, 0) - R.cajaAntes;
+    const fila = (t, v, mod = '') => `<div${mod ? ` class="${mod}"` : ''}><span>${t}</span><b>${v}</b></div>`;
+    const cuenta = `<div class="pn-cuenta">
+          ${pendAntes > 0 ? fila('Venía de antes, sin recuperar', '−' + money(pendAntes)) : ''}
+          ${fila('Entró', money(R.e))}
+          ${fila('Se gastó', R.g ? '−' + money(R.g) : money(0))}
+          ${R.reparte ? fila('Queda para repartir', money(R.ganancia), 'pn-cuenta__total') : fila('Falta recuperar', money(R.falta), 'pn-cuenta__total es-neg')}
+        </div>`;
+    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...Object.keys(R.debe), ...Object.keys(R.pusoMes)])];
     c.innerHTML = `<div class="pn-caja__t"><h2>Reparto de ${mes}</h2></div>
-      <p class="pn-caja__sub">Todo lo que se ganó en el mes se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si alguno pagó un gasto de su bolsillo, se le devuelve en el mismo reparto.</p>
+      <p class="pn-caja__sub">Si el mes da ganancia, primero se le devuelve a cada uno lo que pagó de su bolsillo y lo que sobra se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si da pérdida, no se devuelve ni se reparte nada: pasa al mes siguiente.</p>
       <div class="pn-plata__in">
-        <div class="pn-cuenta">
-          <div><span>Entró</span><b>${money(R.e)}</b></div>
-          <div><span>Se gastó</span><b>${R.g ? '−' + money(R.g) : money(0)}</b></div>
-          <div class="pn-cuenta__total${R.gan < 0 ? ' es-neg' : ''}"><span>${R.gan < 0 ? 'Perdimos' : 'Ganamos'}</span><b>${money(Math.abs(R.gan))}</b></div>
-        </div>
+        ${cuenta}
         <div>
-          <div class="pn-rep">${R.gente.map((x) => `<div class="pn-cuenta pn-rep__p">
+          ${R.reparte ? `<div class="pn-rep">${R.gente.map((x) => `<div class="pn-cuenta pn-rep__p">
             <p class="pn-rep__n">${esc(x.q)}${x.pct ? ` <small>${Math.round(x.pct * 100)}%</small>` : ''}</p>
-            <div><span>${x.parte < 0 ? 'Su parte de la pérdida' : 'Su parte de la ganancia'}</span><b>${x.parte < 0 ? '−' + money(-x.parte) : money(x.parte)}</b></div>
-            <div><span>Pagó gastos de su bolsillo</span><b>${x.puso ? '+' + money(x.puso) : money(0)}</b></div>
-            <div class="pn-cuenta__total${x.neto < 0 ? ' es-neg' : ''}"><span>${x.neto > 0 ? 'Recibe' : x.neto < 0 ? 'Tiene que poner' : 'Queda en cero'}</span><b>${money(Math.abs(x.neto))}</b></div>
+            ${x.devuelve ? fila('Se le devuelve lo que puso', money(x.devuelve)) : ''}
+            ${fila('Su parte de la ganancia', money(x.parte))}
+            ${fila('Recibe', money(x.recibe), 'pn-cuenta__total')}
           </div>`).join('')}</div>
-          <p class="pn-rep__cierre">${cierre}</p>
+          <p class="pn-rep__cierre">Para cerrar ${mes}: ${R.gente.map((x) => `${esc(x.q)} recibe ${money(x.recibe)}`).join(' y ')}.</p>`
+          : `<div class="pn-rep">${nombres.filter((q) => REPARTO.some(([n]) => n === q) || R.debe[q]).map((q) => `<div class="pn-cuenta pn-rep__p">
+            <p class="pn-rep__n">${esc(q)}</p>
+            ${fila('Pagó de su bolsillo este mes', money(R.pusoMes[q] || 0))}
+            ${fila('Se le devuelve cuando haya ganancia', money(R.debe[q] || 0), 'pn-cuenta__total')}
+          </div>`).join('')}</div>
+          <p class="pn-rep__cierre">${!R.e && !R.g && !pendAntes ? `En ${mes} no entró ni se gastó nada.` : R.falta === 0 ? `En ${mes} quedaron justo: no hay ganancia para repartir.` : `En ${mes} no se reparte nada: todavía faltan ${money(R.falta)} para cubrir lo gastado.${R.caja > 0 ? ` Los ${money(R.caja)} que entraron quedan guardados para eso.` : ''}`}</p>`}
         </div>
       </div>`;
   }
