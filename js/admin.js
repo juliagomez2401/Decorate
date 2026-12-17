@@ -265,11 +265,6 @@
   };
   const diaEntrega = (s) => new Date(s + 'T12:00:00').toLocaleDateString('es-UY', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
 
-  // el tablero: tres columnas, por lo que hay que hacer ("confirmado", de antes, cuenta como en el taller)
-  const COLS = [
-    { id: 'taller', estados: ['confirmado', 'en_produccion'], t: 'En el taller', d: 'Confirmados, haciéndose.', a: 'en_produccion', mover: 'Ya está listo' },
-    { id: 'entregar', estados: ['listo'], t: 'Para entregar', d: 'Listos, falta que los retiren.', a: 'listo', mover: 'Marcar entregado' },
-  ];
   const SIGUIENTE = { nuevo: 'en_produccion', confirmado: 'listo', en_produccion: 'listo', listo: 'entregado' };
   // las etapas como las ve el cliente en su seguimiento
   const ETAPAS = [['nuevo', 'Por confirmar', 'Recibido'], ['en_produccion', 'En el taller', 'En el taller'], ['listo', 'Para entregar', 'Listo para retirar'], ['entregado', 'Entregado', 'Entregado']];
@@ -285,46 +280,29 @@
     return `<span class="pn-chip${d <= 1 ? ' pn-chip--urge' : ''}">${txt}</span>`;
   }
 
-  function tarjeta(p, i, col) {
-    const foto = fotoPedido(p);
-    const fl = faltan(p);
-    const chips = [fl.length ? `<span class="pn-chip pn-chip--falta">Falta ${esc(lista(fl))}</span>` : '', chipEntrega(p),
-      debe(p) ? `<span class="pn-chip pn-chip--cobro">${cobradoDe(p) ? 'Falta' : 'Sin cobrar'} ${money(precioFijo(p) - cobradoDe(p))}</span>` : precioFijo(p) && cobradoDe(p) >= precioFijo(p) ? '<span class="pn-chip pn-chip--ok">Cobrado</span>' : '',
-      p.origen !== 'web' ? `<span class="pn-chip">Por ${esc(p.origen)}</span>` : ''].filter(Boolean).join('');
-    return `<div class="pn-card${p.estado === 'nuevo' ? ' is-nueva' : ''}" style="--i:${i}" draggable="true" data-card="${p.id}">
-      <button class="pn-card__abrir" type="button" data-abrir="${p.id}">
-        <span class="pn-card__top">
-          <span class="pn-card__img">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy">` : ''}</span>
-          <span class="pn-card__txt"><span class="pn-card__cod">${codigo(p.id)} · ${cuando(p.creado)}</span><b class="pn-card__nombre">${esc(p.nombre)}</b><span class="pn-card__que">${esc(quePidio(p))}</span></span>
-        </span>
-        <span class="pn-card__pie"><span class="pn-card__chips">${chips}</span><span class="pn-card__total">${total(p)}</span></span>
-      </button>
-      <button class="pn-card__mover" type="button" data-mover="${p.id}">${col.mover}</button>
-    </div>`;
+  // cada pedido en curso es una fila: quién, qué, cuándo, en qué etapa, si pagó y cuánto
+  const ESTADO_FILA = { nuevo: ['Por confirmar', 'nuevo'], confirmado: ['En el taller', 'taller'], en_produccion: ['En el taller', 'taller'], listo: ['Para entregar', 'listo'] };
+  const MOVER = { nuevo: 'Pasar al taller', confirmado: 'Ya está listo', en_produccion: 'Ya está listo', listo: 'Entregado' };
+  function entregaFila(p) {
+    if (!p.entrega) return '<span class="pn-fila__sin">Sin fecha</span>';
+    const d = diasHasta(p.entrega);
+    return `<span class="${d <= 1 ? 'es-urge' : ''}">${d < 0 ? 'Atrasado · ' + diaEntrega(p.entrega) : d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : diaEntrega(p.entrega)}</span>`;
   }
-
-  // pedido que entró: grande, con todo lo que pidió a la vista
-  function tarjetaNueva(p, i) {
-    const foto = fotoPedido(p), fl = faltan(p);
-    const items = (p.items || []).map((it) => { const m = mapaCueros(it), dsc = descripcion(it, p);
-      return `<span class="pn-nuevo__item"><b>${it.cantidad > 1 ? it.cantidad + ' × ' : ''}${esc(it.nombre)}</b>${dsc ? dsc.slice(1).map(([t, v]) => `<span><em>${esc(t)}:</em> ${esc(v)}</span>`).join('') : (it.detalle || []).map((d) => `<span>${esc(d)}</span>`).join('')}${m && /costado/.test(m.frase) ? `<span class="pn-nuevo__mapa">${esc(m.frase)}</span>` : ''}</span>`; }).join('');
-    const chips = [fl.length ? `<span class="pn-chip pn-chip--falta">Falta ${esc(lista(fl))}</span>` : '', chipEntrega(p), p.origen !== 'web' ? `<span class="pn-chip">Por ${esc(p.origen)}</span>` : ''].filter(Boolean).join('');
-    return `<article class="pn-nuevo" style="--i:${i}">
-      <button class="pn-nuevo__abrir" type="button" data-abrir="${p.id}">
-        <span class="pn-nuevo__img">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy">` : ''}</span>
-        <span class="pn-nuevo__txt">
-          <span class="pn-nuevo__cod">${codigo(p.id)} · entró ${cuando(p.creado)}</span>
-          <b class="pn-nuevo__nombre">${esc(p.nombre)}</b>
-          ${items}
-          ${p.comentarios ? `<span class="pn-nuevo__coment">«${esc(p.comentarios)}»</span>` : ''}
-        </span>
-      </button>
-      <div class="pn-nuevo__datos"><span class="pn-card__chips">${chips}</span><span class="pn-nuevo__total">${total(p)}</span></div>
-      <div class="pn-nuevo__acc">
-        <button class="pn-btn pn-btn--chico" type="button" data-abrir="${p.id}">Ver el pedido</button>
-        <button class="pn-link" type="button" data-mover="${p.id}">Pasar al taller</button>
-      </div>
-    </article>`;
+  function filaPed(p, i) {
+    const foto = fotoPedido(p), fl = faltan(p), [est, mod] = ESTADO_FILA[p.estado] || [estadoNombre(p.estado), ''];
+    const precio = precioFijo(p), cob = cobradoDe(p);
+    const cobro = !precio ? '<span class="pn-fila__sin">Sin precio</span>'
+      : cob >= precio ? '<span class="es-ok">Cobrado</span>' : `<span class="es-debe">${cob ? 'Falta' : 'Debe'} ${money(precio - cob)}</span>`;
+    return `<div class="pn-fila${p.estado === 'nuevo' ? ' es-nuevo' : ''}" style="--i:${i}" data-abrir="${p.id}">
+      <span class="pn-fila__img">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy">` : ''}</span>
+      <span class="pn-fila__quien"><button type="button" class="pn-fila__n" data-abrir="${p.id}">${esc(p.nombre)}</button><small>${codigo(p.id)} · ${cuando(p.creado)}${p.origen !== 'web' ? ' · ' + esc(p.origen) : ''}</small></span>
+      <span class="pn-fila__que">${esc(quePidio(p))}${fl.length ? `<em>Falta ${esc(lista(fl))}</em>` : ''}</span>
+      <span class="pn-fila__ent">${entregaFila(p)}</span>
+      <span class="pn-fila__est"><span class="pn-est pn-est--${mod}">${est}</span></span>
+      <span class="pn-fila__cob">${cobro}</span>
+      <span class="pn-fila__tot">${total(p)}</span>
+      <span class="pn-fila__acc">${MOVER[p.estado] ? `<button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-mover="${p.id}">${MOVER[p.estado]}</button>` : ''}</span>
+    </div>`;
   }
 
   // cinto de dos cueros: qué cuero va en cada parte (el cinto estirado, visto de frente)
@@ -368,27 +346,24 @@
     </button>`;
   }
 
+  let pedFiltro = 'curso';
+  const FILTROS = [['curso', 'En curso', () => true], ['nuevo', 'Por confirmar', (p) => p.estado === 'nuevo'],
+    ['taller', 'En el taller', (p) => ['confirmado', 'en_produccion'].includes(p.estado)], ['listo', 'Para entregar', (p) => p.estado === 'listo']];
   function pintar() {
     const act = pedidos.filter(activo);
-    const nuevos = pedidos.filter((p) => p.estado === 'nuevo');
-    $('[data-nav-nuevos]').textContent = nuevos.length || '';
+    $('[data-nav-nuevos]').textContent = act.filter((p) => p.estado === 'nuevo').length || '';
     const q = busca.toLowerCase().replace(/\s+/g, '');
     const coincide = (p) => !q || `${codigo(p.id)}${p.nombre}${p.telefono}`.toLowerCase().replace(/\s+/g, '').includes(q);
-    const nv = nuevos.filter(coincide).sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
-    $('[data-nuevos]').innerHTML = `<div class="pn-nuevos__top"><h2>Entraron</h2>${nuevos.length ? `<span class="pn-nuevos__n">${nuevos.length}</span>` : ''}<p>${nuevos.length ? 'Escribile, acordá precio y fecha, y pasalo al taller.' : ''}</p></div>
-      ${nv.length ? `<div class="pn-nuevos__lista">${nv.map(tarjetaNueva).join('')}</div>` : `<p class="pn-nuevos__vacio">${q && nuevos.length ? 'Ninguno nuevo con esa búsqueda.' : 'No entró nada nuevo. Cuando llegue un pedido, aparece acá.'}</p>`}`;
-    $('[data-tablero]').innerHTML = COLS.map((c) => {
-      const ps = act.filter((p) => c.estados.includes(p.estado) && coincide(p)).sort(porEntrega);
-      return `<section class="pn-col pn-col--${c.id}" data-col="${c.a}">
-        <div class="pn-col__top"><h2>${c.t}</h2><span class="pn-col__n">${ps.length}</span></div>
-        <p class="pn-col__d">${c.d}</p>
-        <div class="pn-col__lista">${ps.length ? ps.map((p, i) => tarjeta(p, i, c)).join('') : `<p class="pn-col__vacia">${q ? 'Nada con esa búsqueda.' : c.id === 'confirmar' ? 'No hay pedidos nuevos.' : 'Vacío por ahora.'}</p>`}</div>
-      </section>`;
-    }).join('');
-
+    $('[data-ped-filtro]').innerHTML = FILTROS.map(([id, n, f]) => `<button type="button" role="tab" aria-selected="${pedFiltro === id}" data-filtro="${id}">${n}<small>${act.filter(f).length}</small></button>`).join('');
+    const f = (FILTROS.find((x) => x[0] === pedFiltro) || FILTROS[0])[2];
+    const ps = act.filter((p) => f(p) && coincide(p)).sort((a, b) => etapa(a.estado) - etapa(b.estado) || porEntrega(a, b));
+    $('[data-tablero]').innerHTML = ps.length
+      ? `<div class="pn-fila pn-fila--cab" aria-hidden="true"><span></span><span>Cliente</span><span>Pedido</span><span>Entrega</span><span>Etapa</span><span>Cobro</span><span>Total</span><span></span></div>${ps.map(filaPed).join('')}`
+      : `<p class="pn-vacio">${q ? 'Nada con esa búsqueda.' : pedFiltro === 'curso' ? 'No hay pedidos en curso. Cuando entre uno, aparece acá.' : 'No hay pedidos en esta etapa.'}</p>`;
     pintarHist();
     pintarAgenda(act.filter(coincide), q);
   }
+  $('[data-ped-filtro]').addEventListener('click', (e) => { const b = e.target.closest('[data-filtro]'); if (b) { pedFiltro = b.dataset.filtro; pintar(); } });
 
   /* ---- historial: todos los pedidos ---- */
   function pintarHist() {
@@ -445,18 +420,6 @@
     const b = e.target.closest('[data-abrir]'); if (b) abrir(+b.dataset.abrir);
   });
   $('[data-nuevo]').addEventListener('click', () => nuevo());
-
-  // arrastrar una tarjeta a otra columna (en la compu)
-  const tablero = $('[data-tablero]');
-  tablero.addEventListener('dragstart', (e) => { const c = e.target.closest('[data-card]'); if (!c) return; e.dataTransfer.setData('text/plain', c.dataset.card); e.dataTransfer.effectAllowed = 'move'; c.classList.add('is-arrastrando'); });
-  tablero.addEventListener('dragend', () => { $$('.is-arrastrando, .is-sobre', tablero).forEach((x) => x.classList.remove('is-arrastrando', 'is-sobre')); });
-  tablero.addEventListener('dragover', (e) => { const col = e.target.closest('[data-col]'); if (!col) return; e.preventDefault(); $$('.is-sobre', tablero).forEach((x) => x !== col && x.classList.remove('is-sobre')); col.classList.add('is-sobre'); });
-  tablero.addEventListener('dragleave', (e) => { const col = e.target.closest('[data-col]'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('is-sobre'); });
-  tablero.addEventListener('drop', (e) => {
-    const col = e.target.closest('[data-col]'); if (!col) return; e.preventDefault();
-    const p = pedidos.find((x) => x.id === +e.dataTransfer.getData('text/plain')); col.classList.remove('is-sobre');
-    if (p && etapa(p.estado) !== etapa(col.dataset.col)) moverA(p, col.dataset.col);
-  });
 
   // cambiar de etapa: lo ve el cliente en su seguimiento
   async function moverA(p, estado, datos = {}) {
@@ -538,7 +501,7 @@
           <div class="pn-bloque__fila"><h3 class="pn-bloque__t">Lo que pidió</h3><button class="pn-link" type="button" data-taller>Hoja para el taller</button></div>
           <ul class="pn-pzs">${items}</ul>
           ${p.comentarios ? `<p class="pn-coment pn-coment--ped"><b>Comentario del cliente</b>${esc(p.comentarios)}</p>` : ''}
-          <details class="pn-ped__mat" open><summary>Materiales que lleva</summary><div data-ped-mat><p class="pn-ayuda">Cargando…</p></div></details>
+          <details class="pn-ped__mat"><summary>Materiales que lleva</summary><div data-ped-mat><p class="pn-ayuda">Cargando…</p></div></details>
         </section>
         <form class="pn-ped__gestion" data-form-pedido>
           <div class="pn-campos">
@@ -550,8 +513,9 @@
             <h3 class="pn-bloque__t">Pagos</h3>
             <div class="pn-cobro__estado" data-cobro-estado></div>
             <ul class="pn-pagos" data-pagos></ul>
-            <div class="pn-pago-nuevo">
-              <label>Monto ($) <input type="number" name="pago_monto" min="0" step="1" inputmode="numeric"></label>
+            <button class="pn-link pn-pago-otro" type="button" data-pago-otro hidden>Anotar otro pago</button>
+            <div class="pn-pago-nuevo" data-pago-nuevo>
+              <label>Nuevo pago ($) <input type="number" name="pago_monto" min="0" step="1" inputmode="numeric"></label>
               <label>Cómo <select name="pago_medio">${MEDIOS.map(([v, n]) => `<option value="${v}" ${(p.pago === 'efectivo' ? 'efectivo' : 'transferencia') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
               <label>Cuándo <input type="date" name="pago_fecha" value="${hoy()}"></label>
               <button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-pago-mas>Anotar pago</button>
@@ -570,8 +534,12 @@
 
     const f = $('[data-form-pedido]', cuerpo);
     // los pagos anotados y cuánto falta, al día con lo que se escribe
+    let verPago = false;
     const estadoCobro = () => {
       const precio = num(f.precio_final.value), cob = pg.reduce((s, x) => s + (Number(x.monto) || 0), 0), caja = $('[data-cobro-estado]', cuerpo);
+      // ya cobrado: lo de anotar un pago nuevo queda guardado detrás de un link
+      const tapar = !!precio && cob >= precio && !verPago;
+      $('[data-pago-nuevo]', cuerpo).hidden = tapar; $('[data-pago-otro]', cuerpo).hidden = !tapar;
       $('[data-pagos]', cuerpo).innerHTML = pg.map((x, i) => `<li><span class="pn-pagos__n">${pg.length > 1 && i === 0 ? 'Seña' : pg.length > 1 && i === pg.length - 1 && precio && cob >= precio ? 'Resto' : 'Pago'}</span><span>${fecha(x.fecha)} · ${MEDIO[x.medio] || esc(x.medio || '')}</span><b>${money(x.monto)}</b><button type="button" class="pn-mat__x" data-pago-quitar="${i}" aria-label="Quitar pago">×</button></li>`).join('');
       if (!precio) { caja.innerHTML = `<span>${cob ? `Pagado ${money(cob)}. ` : ''}Poné el precio para ver cuánto falta.</span>`; return; }
       const falta = precio - cob;
@@ -597,6 +565,7 @@
       if (cb) { formCambio(p, +cb.dataset.cambiar); return; }
       const q = e.target.closest('[data-pago-quitar]');
       if (q) { if (!confirm('¿Borrar este pago?')) return; pg.splice(+q.dataset.pagoQuitar, 1); await guardarPedido(p, datosDe(f, p, pg), 'Pago borrado.'); return; }
+      if (e.target.closest('[data-pago-otro]')) { verPago = true; estadoCobro(); f.pago_monto.focus(); return; }
       if (e.target.closest('[data-pago-mas]')) { await anotar(num(f.pago_monto.value)); return; }
       if (!e.target.closest('[data-cobrar-todo]')) return;
       const precio = num(f.precio_final.value) || precioFijo(p);
@@ -1282,7 +1251,7 @@
         </div>`;
     const nombres = [...new Set([...REPARTO.map(([n]) => n), ...Object.keys(R.debe), ...Object.keys(R.pusoMes)])];
     c.innerHTML = `<div class="pn-caja__t"><h2>Reparto de ${mes}</h2></div>
-      <p class="pn-caja__sub">Si el mes da ganancia, primero se le devuelve a cada uno lo que pagó de su bolsillo y lo que sobra se reparte ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Si da pérdida, no se devuelve ni se reparte nada: pasa al mes siguiente.</p>
+      <p class="pn-caja__sub">Con ganancia, primero se devuelve lo que cada uno puso y el resto va ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Con pérdida, pasa al mes siguiente.</p>
       <div class="pn-plata__in">
         ${cuenta}
         <div>

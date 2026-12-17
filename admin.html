@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/admin.css?v=31">
+  <link rel="stylesheet" href="css/admin.css?v=34">
 </head>
 <body data-seccion="cargando">
   <!-- celular: barra de arriba con el logo -->
@@ -91,16 +91,14 @@
           <button class="pn-btn" type="button" data-nuevo>Cargar pedido</button>
         </div>
       </header>
-      <!-- lo que entra va primero y grande -->
-      <div class="pn-nuevos" data-nuevos></div>
-      <div class="pn-curso__top">
-        <h2>En marcha</h2>
+      <div class="pn-ped-barra">
+        <div class="pn-filtros" role="tablist" aria-label="Filtrar pedidos" data-ped-filtro></div>
         <div class="pn-vistas" role="tablist" aria-label="Ver los pedidos" data-ped-vistas>
-          <button type="button" role="tab" data-ped-vista="tablero" aria-selected="true">Por etapa</button>
+          <button type="button" role="tab" data-ped-vista="tablero" aria-selected="true">Lista</button>
           <button type="button" role="tab" data-ped-vista="semana" aria-selected="false">Por día de entrega</button>
         </div>
       </div>
-      <div class="pn-tablero" data-tablero></div>
+      <div class="pn-tabla" data-tablero></div>
       <div class="pn-agenda" data-agenda hidden></div>
       <p class="pn-ver-hist"><button class="pn-link" type="button" data-ir-hist>Ver el historial de pedidos</button></p>
     </section>
@@ -206,6 +204,6 @@
   <div class="pn-aviso" data-aviso role="status" aria-live="polite"></div>
 
   <script src="js/datos.js?v=47"></script>
-  <script src="js/admin.js?v=40"></script>
+  <script src="js/admin.js?v=41"></script>
 </body>
 </html>
