@@ -1142,7 +1142,7 @@
   const catG = (id) => String(id || 'otro').split(',').map((x) => (CATS_G.find((c) => c[0] === x) || [, 'Otro'])[1]).join(' y ');
   const nombreMes = (ym, corto) => new Date(ym + '-15T12:00:00').toLocaleDateString('es-UY', corto ? { month: 'short' } : { month: 'long', year: 'numeric' }).replace('.', '').replace(' de ', ' ').replace(/^./, (l) => l.toUpperCase());
   const mesAntes = (ym, n) => { const d = new Date(ym + '-15T12:00:00'); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 7); };
-  let gastos = [], finMes = hoy().slice(0, 7), finVer = null, sinGastos = false, finDesde = null, cajaMovs = [], sinCaja = false;
+  let gastos = [], finMes = hoy().slice(0, 7), sinGastos = false, finDesde = null, cajaMovs = [], sinCaja = false;
 
   async function cargarFin() {
     const [, g, aj, cj] = await Promise.all([traerPedidos(), api('gastos?select=*&order=fecha.desc,id.desc&limit=3000').catch((e) => { if (/42P01|does not exist|404|PGRST205/.test(String(e.message))) return null; throw e; }),
@@ -1162,6 +1162,15 @@
     const r = await fetch(`${URL_}/storage/v1/object/authenticated/tickets/${ruta.split('/').map(encodeURIComponent).join('/')}`, { headers: { apikey: KEY, Authorization: `Bearer ${await token()}` } });
     if (!r.ok) throw new Error('No se pudo abrir el ticket (' + r.status + ')');
     return (tickets[ruta] = URL.createObjectURL(await r.blob()));
+  }
+  // una foto en grande, sobre todo; se cierra tocando o con Escape
+  function verGrande(src) {
+    const z = document.createElement('div'); z.className = 'pn-zoom'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', 'Foto en grande');
+    z.innerHTML = `<img src="${esc(src)}" alt=""><button type="button" class="pn-zoom__x" aria-label="Cerrar">×</button><a class="pn-zoom__abrir" href="${esc(src)}" target="_blank" rel="noopener">Abrir en otra pestaña</a>`;
+    const cerrar = () => { z.remove(); document.removeEventListener('keydown', tecla, true); };
+    const tecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } };
+    z.addEventListener('click', (e) => { if (!e.target.closest('.pn-zoom__abrir')) cerrar(); });
+    document.addEventListener('keydown', tecla, true); document.body.appendChild(z);
   }
   const pintarTickets = (caja) => $$('img[data-ticket]', caja).forEach((im) => verTicket(im.dataset.ticket).then((u) => { im.src = u; }, () => im.remove()));
 
@@ -1190,41 +1199,13 @@
     const entMes = ent.filter(del(finMes)), gasMes = gas.filter(del(finMes));
     const entro = entMes.reduce((s, x) => s + x.monto, 0), gasto = gasMes.reduce((s, g) => s + g.monto, 0);
     const deben = pedidos.filter(activo).filter(debe), porCobrar = deben.reduce((s, p) => s + precioFijo(p) - cobradoDe(p), 0);
-    const boton = (id, n, t, sub, mod) => `<button type="button" role="tab" class="pn-cifra pn-cifra--ver${mod ? ' pn-cifra--' + mod : ''}" aria-selected="${finVer === id}" data-fin-ver="${id}"><span class="pn-cifra__n" data-contar="${n}" data-dinero="1">${money(n)}</span><span class="pn-cifra__t">${t}<span class="pn-cifra__s">${sub}</span></span><span class="pn-cifra__ver">${finVer === id ? 'Cerrar' : 'Ver'}</span></button>`;
+    const boton = (id, n, t, sub, mod) => `<button type="button" class="pn-cifra pn-cifra--ver${mod ? ' pn-cifra--' + mod : ''}" data-fin-ver="${id}"><span class="pn-cifra__n" data-contar="${n}" data-dinero="1">${money(n)}</span><span class="pn-cifra__t">${t}<span class="pn-cifra__s">${sub}</span></span><span class="pn-cifra__ver">Ver detalle</span></button>`;
     $('[data-fin-cifras]').innerHTML = boton('entro', entro, 'Entró', `${entMes.length} ${entMes.length === 1 ? 'pago' : 'pagos'} de pedidos`)
       + boton('gasto', gasto, 'Se gastó', `${gasMes.length} ${gasMes.length === 1 ? 'gasto' : 'gastos'}`)
       + cifra(entro - gasto, entro - gasto < 0 ? 'Perdimos' : 'Ganamos', 'Lo que entró menos lo gastado', entro - gasto < 0 ? 'alerta' : 'oscura', true)
       + boton('cobrar', porCobrar, 'Falta cobrar', `${deben.length} ${deben.length === 1 ? 'pedido en curso' : 'pedidos en curso'}`);
 
-    // el detalle de la cifra tocada, justo abajo
-    const det = $('[data-fin-det]');
-    det.hidden = !finVer;
-    if (finVer === 'entro') {
-      det.innerHTML = `<div class="pn-caja__t"><h2>Lo que entró en ${nombreMes(finMes).toLowerCase()}</h2><b class="pn-fdet__tot">${money(entro)}</b></div>
-        ${entMes.length ? entMes.sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))).map((x) => `
-        <button type="button" class="pn-mov" data-abrir="${x.p.id}">
-          <span class="pn-mov__txt"><b>${esc(x.p.nombre)}</b><span>${fecha(x.fecha)} · ${codigo(x.p.id)} · ${MEDIO[x.medio] || esc(x.medio || '')}${pagosDe(x.p).length > 1 ? ' · uno de sus pagos' : ''}</span></span>
-          <span class="pn-mov__v pn-mov__v--mas">${money(x.monto)}</span>
-        </button>`).join('') : '<p class="pn-vacio pn-vacio--chico">No entraron pagos en este mes. Los pagos se anotan en cada pedido.</p>'}`;
-    } else if (finVer === 'gasto') {
-      const porCat = CATS_G.map(([id, n]) => ({ n, v: Math.round(gasMes.reduce((t, g) => t + montosDe(g).filter(([c]) => c === id).reduce((u, [, v]) => u + v, 0), 0)) })).filter((x) => x.v).sort((x, y) => y.v - x.v);
-      det.innerHTML = `<div class="pn-caja__t"><h2>Lo que se gastó en ${nombreMes(finMes).toLowerCase()}</h2><b class="pn-fdet__tot">${money(gasto)}</b></div>
-        ${porCat.length ? `<p class="pn-fdet__cats">${porCat.map((x) => `<span>${x.n} <b>${money(x.v)}</b></span>`).join('')}</p>` : ''}
-        ${gasMes.length ? gasMes.map((g) => `
-        <button type="button" class="pn-mov" data-gasto="${g.id}">
-          <span class="pn-mov__img">${g.ticket ? `<img data-ticket="${esc(g.ticket)}" alt="">` : ''}</span>
-          <span class="pn-mov__txt"><b>${esc(g.detalle || catG(g.categoria))}</b><span>${fecha(g.fecha)} · ${catG(g.categoria)} · ${g.pago ? 'pagó ' + esc(g.pago) : 'plata del negocio'}${g.ticket ? '' : ' · sin ticket'}</span></span>
-          <span class="pn-mov__v">${money(g.monto)}</span>
-        </button>`).join('') : `<p class="pn-vacio pn-vacio--chico">${sinGastos ? 'Falta el paso 12 en Supabase.' : 'Nada cargado en este mes. Con «Cargar gasto» sacás la foto del ticket desde el celular.'}</p>`}`;
-      pintarTickets(det);
-    } else if (finVer === 'cobrar') {
-      det.innerHTML = `<div class="pn-caja__t"><h2>Lo que falta cobrar</h2><b class="pn-fdet__tot">${money(porCobrar)}</b></div>
-        ${deben.length ? deben.map((q) => `
-        <button type="button" class="pn-mov" data-abrir="${q.id}">
-          <span class="pn-mov__txt"><b>${esc(q.nombre)}</b><span>${codigo(q.id)} · precio ${money(precioFijo(q))}${cobradoDe(q) ? ' · pagó ' + money(cobradoDe(q)) : ''}</span></span>
-          <span class="pn-mov__v">${money(precioFijo(q) - cobradoDe(q))}</span>
-        </button>`).join('') : '<p class="pn-vacio pn-vacio--chico">No hay pedidos con plata pendiente.</p>'}`;
-    }
+    finDatos = { entMes, gasMes, entro, gasto, deben, porCobrar };
 
     pintarCaja(ent, gas);
 
@@ -1241,10 +1222,42 @@
     const bd = $('.pn-barras--doce'); if (bd) bd.scrollLeft = bd.scrollWidth;   // en el celular, que arranque en el mes elegido
     if (animar) { contar($('[data-fin-cifras]')); animar = false; }
   }
+  // el detalle de una cifra, en un panel aparte: arriba el total y en qué se reparte, abajo cada movimiento
+  let finDatos = {};
+  function abrirDetalleFin(ver) {
+    const { entMes = [], gasMes = [], entro = 0, gasto = 0, deben = [], porCobrar = 0 } = finDatos, mes = nombreMes(finMes).toLowerCase();
+    const resumen = (filas, tot) => (filas.length > 1 ? `<div class="pn-fres">${filas.map(([n, v]) => `<div class="pn-fres__f"><span>${esc(n)}</span><i><b style="width:${tot ? v / tot * 100 : 0}%"></b></i><strong>${money(v)}</strong></div>`).join('')}</div>` : '');
+    const fila = (attr, dia, t, sub, v, mod = '') => `<button type="button" class="pn-flin" ${attr}><span class="pn-flin__d">${dia}</span><span class="pn-flin__t"><b>${t}</b><small>${sub}</small></span><span class="pn-flin__v${mod}">${v}</span></button>`;
+    const diaCorto = (f) => new Date(String(f).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-UY', { day: 'numeric', month: 'short' }).replace('.', '');
+    let t, tot, cuerpoH;
+    if (ver === 'entro') {
+      t = 'Lo que entró'; tot = entro;
+      const porMedio = Object.entries(entMes.reduce((o, x) => { const n = MEDIO[x.medio] || 'Otro'; o[n] = (o[n] || 0) + x.monto; return o; }, {})).sort((x, y) => y[1] - x[1]);
+      cuerpoH = resumen(porMedio, entro) + (entMes.length ? `<div class="pn-flista">${entMes.slice().sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))).map((x) => fila(`data-abrir="${x.p.id}"`, diaCorto(x.fecha), esc(x.p.nombre), `${codigo(x.p.id)} · ${MEDIO[x.medio] || esc(x.medio || '')}${pagosDe(x.p).length > 1 ? ' · uno de sus pagos' : ''}`, money(x.monto), ' es-mas')).join('')}</div>`
+        : '<p class="pn-vacio pn-vacio--chico">No entraron pagos en este mes. Los pagos se anotan en cada pedido.</p>');
+    } else if (ver === 'gasto') {
+      t = 'Lo que se gastó'; tot = gasto;
+      const porCat = CATS_G.map(([id, n]) => [n, Math.round(gasMes.reduce((u, g) => u + montosDe(g).filter(([c]) => c === id).reduce((w, [, v]) => w + v, 0), 0))]).filter((x) => x[1]).sort((x, y) => y[1] - x[1]);
+      cuerpoH = resumen(porCat, gasto) + (gasMes.length ? `<div class="pn-flista">${gasMes.map((g) => fila(`data-gasto="${g.id}"`, diaCorto(g.fecha), esc(g.detalle || catG(g.categoria)), `${catG(g.categoria)} · ${g.pago ? 'pagó ' + esc(g.pago) : 'plata del negocio'}${g.ticket ? ' · con ticket' : ''}`, money(g.monto))).join('')}</div>`
+        : `<p class="pn-vacio pn-vacio--chico">${sinGastos ? 'Falta el paso 12 en Supabase.' : 'Nada cargado en este mes.'}</p>`)
+        + `<div class="pn-fdet__acc"><button class="pn-btn pn-btn--borde" type="button" data-gasto-nuevo-h>Cargar gasto</button></div>`;
+    } else {
+      t = 'Lo que falta cobrar'; tot = porCobrar;
+      cuerpoH = deben.length ? `<div class="pn-flista">${deben.map((q) => fila(`data-abrir="${q.id}"`, codigo(q.id).replace('DT-', ''), esc(q.nombre), `precio ${money(precioFijo(q))}${cobradoDe(q) ? ' · pagó ' + money(cobradoDe(q)) : ' · no pagó nada'}`, money(precioFijo(q) - cobradoDe(q)), ' es-debe')).join('')}</div>`
+        : '<p class="pn-vacio pn-vacio--chico">No hay pedidos con plata pendiente.</p>';
+    }
+    abrirHoja(`<p class="pn-hoja__cod">${ver === 'cobrar' ? 'Pedidos en curso' : 'Finanzas · ' + mes}</p>
+      <div class="pn-fdet__cab"><h2 id="hoja-t">${t}</h2><b class="pn-fdet__tot">${money(tot)}</b></div>${cuerpoH}`);
+    cuerpo.onclick = (e) => {
+      const g = e.target.closest('[data-gasto]'); if (g) { abrirGasto(gastos.find((x) => x.id === +g.dataset.gasto), ver); return; }
+      if (e.target.closest('[data-gasto-nuevo-h]')) { abrirGasto(null, ver); return; }
+      const a = e.target.closest('[data-abrir]'); if (a) abrir(+a.dataset.abrir);
+    };
+  }
   $('[data-fin-mes]').addEventListener('change', (e) => { finMes = e.target.value; pintarFin(); });
   $('[data-vista="finanzas"]').addEventListener('click', (e) => {
     const m = e.target.closest('[data-ir-mes]'); if (m) { finMes = m.dataset.irMes; pintarFin(); return; }
-    const v = e.target.closest('[data-fin-ver]'); if (v) { finVer = finVer === v.dataset.finVer ? null : v.dataset.finVer; pintarFin(); if (finVer) $('[data-fin-det]').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    const v = e.target.closest('[data-fin-ver]'); if (v) { abrirDetalleFin(v.dataset.finVer); return; }
     const g = e.target.closest('[data-gasto]'); if (g) { abrirGasto(gastos.find((x) => x.id === +g.dataset.gasto)); return; }
     if (e.target.closest('[data-fin-arranque]')) { cambiarArranque(); return; }
     const a = e.target.closest('[data-abrir]'); if (a) abrir(+a.dataset.abrir);
@@ -1348,18 +1361,50 @@
     const cs = catsDe(g), parte = Math.floor((Number(g.monto) || 0) / cs.length);
     return cs.map((c, i) => ({ cat: c, detalle: i === 0 ? g.detalle || '' : '', monto: i === cs.length - 1 ? (Number(g.monto) || 0) - parte * (cs.length - 1) : parte }));
   }
-  function renglon(l = {}) {
+  // la foto chica de cada cosa: el cuero, la hebilla o el dije
+  const fotoCosa = (k) => (esCuero(k) ? `<i class="pn-cosa__f" style="background-image:url(img/panel/cuero-${esc(k.slice(6))}.jpg), url(img/cuero-${esc(k.slice(6))}.jpg)"></i>`
+    : fotoDe(k) ? `<i class="pn-cosa__f pn-cosa__f--obj"><img src="${fotoDe(k)}" alt="" onerror="this.remove()"></i>` : '<i class="pn-cosa__f pn-cosa__f--vacio"></i>');
+  const nombreCosa = (k) => (k.startsWith('cat:') ? catG(k.slice(4)) : esCuero(k) ? 'Cuero ' + nombreDe(k).toLowerCase() : nombreDe(k));
+  const queHtml = (k) => (k ? `${k.startsWith('cat:') ? '' : fotoCosa(k)}<span>${esc(nombreCosa(k))}</span><small>Cambiar</small>` : '<span class="es-vacio">Elegí qué fue</span>');
+  // el selector: primero el grupo (Cueros, Hebillas… o Anuncios, Envíos…), después la cosa, con su foto y cuánto hay
+  function elegirCosa(alElegir) {
     const conStock = tallerListo && !falta13;
-    const otras = (conStock ? OTRAS_G : CATS_G.map(([id]) => id)).map((c) => `<option value="cat:${c}" ${l.cat === c ? 'selected' : ''}>${esc(catG(c))}</option>`).join('');
+    const grupos = conStock ? [['cuero', 'Cueros', cueros], ...GRUPOS.filter(([g]) => g !== 'cuero').map(([g, n]) => [g, n === 'Otros' ? 'Otros materiales' : n, materiales.filter((m) => m.grupo === g)])].filter((x) => x[2].length) : [];
+    const otras = conStock ? OTRAS_G : CATS_G.map(([id]) => id);
+    const z = document.createElement('div'); z.className = 'pn-pick'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', 'Elegí qué fue');
+    const hayDe = (m, g) => (m.cantidad == null ? '' : `Hay ${cant(m.cantidad)} ${g === 'cuero' ? 'm²' : unidadMat(m)}`);
+    const paso1 = () => `<div class="pn-pick__cab"><h3>¿Qué fue?</h3><button type="button" class="pn-pick__x" data-pk-cerrar aria-label="Cerrar">×</button></div>
+      ${grupos.length ? `<p class="pn-pick__t">Materiales <small>suman al stock</small></p><div class="pn-pick__grupos">${grupos.map(([g, n, l]) => `<button type="button" class="pn-pick__g" data-pk-grupo="${g}">${fotoCosa(g === 'cuero' ? 'cuero:' + l[0].id : l[0].id)}<span><b>${n}</b><small>${l.length} ${l.length === 1 ? 'opción' : 'opciones'}</small></span></button>`).join('')}</div>` : ''}
+      <p class="pn-pick__t">Otras cosas</p><div class="pn-pick__otras">${otras.map((c) => `<button type="button" data-pk-cosa="cat:${c}">${esc(catG(c))}</button>`).join('')}</div>`;
+    const paso2 = (g) => {
+      const [, n, l] = grupos.find((x) => x[0] === g);
+      return `<div class="pn-pick__cab"><button type="button" class="pn-link" data-pk-volver>Volver</button><h3>${n}</h3><button type="button" class="pn-pick__x" data-pk-cerrar aria-label="Cerrar">×</button></div>
+        ${l.length > 8 ? `<input class="pn-buscar pn-pick__buscar" type="search" placeholder="Buscar" data-pk-buscar aria-label="Buscar">` : ''}
+        <div class="pn-pick__items">${l.map((m) => { const k = g === 'cuero' ? 'cuero:' + m.id : m.id; return `<button type="button" class="pn-pick__i" data-pk-cosa="${esc(k)}" data-pk-n="${esc(m.nombre.toLowerCase())}">${fotoCosa(k)}<b>${esc(m.nombre)}</b><small>${hayDe(m, g)}</small></button>`; }).join('')}</div>`;
+    };
+    const caja = document.createElement('div'); caja.className = 'pn-pick__in'; z.appendChild(caja);
+    caja.innerHTML = paso1();
+    const cerrar = () => { z.remove(); document.removeEventListener('keydown', tecla, true); };
+    const tecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } };
+    z.addEventListener('click', (e) => {
+      if (e.target === z || e.target.closest('[data-pk-cerrar]')) { cerrar(); return; }
+      if (e.target.closest('[data-pk-volver]')) { caja.innerHTML = paso1(); return; }
+      const gr = e.target.closest('[data-pk-grupo]'); if (gr) { caja.innerHTML = paso2(gr.dataset.pkGrupo); const b = $('[data-pk-buscar]', caja); if (b) b.focus(); return; }
+      const c = e.target.closest('[data-pk-cosa]'); if (c) { cerrar(); alElegir(c.dataset.pkCosa); }
+    });
+    z.addEventListener('input', (e) => { if (!e.target.matches('[data-pk-buscar]')) return; const q = plano(e.target.value); $$('[data-pk-n]', caja).forEach((b) => { b.hidden = q && !plano(b.dataset.pkN).includes(q); }); });
+    document.addEventListener('keydown', tecla, true); document.body.appendChild(z);
+  }
+  function renglon(l = {}) {
     return `<div class="pn-renglon" data-renglon>
-      <label class="pn-renglon__que">Qué <select data-r-que><option value="">Elegí…</option>${conStock ? opcionesStock(l.item || '') : ''}<optgroup label="Otras cosas">${otras}</optgroup></select></label>
+      <div class="pn-renglon__que"><span>Qué</span><button type="button" class="pn-elegir" data-r-elegir>${queHtml(l.item || (l.cat ? 'cat:' + l.cat : ''))}</button><input type="hidden" data-r-que value="${esc(l.item || (l.cat ? 'cat:' + l.cat : ''))}"></div>
       <label class="pn-renglon__cant" data-r-cant-l>Cantidad <span class="pn-renglon__u"><input data-r-cant type="number" min="0" step="any" inputmode="decimal" value="${l.cantidad ?? ''}"><small data-r-u></small></span></label>
       <label class="pn-renglon__det" data-r-det-l>Detalle <input data-r-det maxlength="120" value="${esc(l.detalle || '')}" placeholder="Ej.: anuncio de Instagram, 3 días"></label>
       <label class="pn-renglon__monto">$ <input data-r-monto type="number" min="0" step="1" inputmode="numeric" value="${l.monto ?? ''}"></label>
       <button type="button" class="pn-mat__x" data-r-quitar aria-label="Quitar renglón">×</button>
     </div>`;
   }
-  function abrirGasto(g) {
+  function abrirGasto(g, volver) {
     const nuevo = !g; g = g || { fecha: hoy(), monto: '', categoria: '', detalle: '', ticket: null };
     let ticket = g.ticket;
     const notaVieja = g.lineas && g.lineas.length && g.detalle === g.lineas.map(textoLinea).join(', ').slice(0, 300) ? '' : (Array.isArray(g.lineas) && g.lineas.length ? g.detalle || '' : '');
@@ -1392,7 +1437,7 @@
     const f = $('[data-form-gasto]', cuerpo), tc = $('[data-ticket-caja]', cuerpo), rc = $('[data-renglones]', cuerpo);
     const pintarT = () => {
       tc.innerHTML = ticket
-        ? `<div class="pn-ticket__foto"><img data-ticket="${esc(ticket)}" alt="Ticket"></div><div class="pn-ticket__acc"><label class="pn-link">Cambiar foto<input type="file" accept="image/*" data-ticket-subir hidden></label><button class="pn-link" type="button" data-ticket-quitar>Quitar</button></div>`
+        ? `<button type="button" class="pn-ticket__foto" data-ticket-grande aria-label="Ver el ticket en grande"><img data-ticket="${esc(ticket)}" alt="Ticket"></button><div class="pn-ticket__acc"><label class="pn-link">Cambiar foto<input type="file" accept="image/*" data-ticket-subir hidden></label><button class="pn-link" type="button" data-ticket-quitar>Quitar</button></div>`
         : '<label class="pn-subir pn-subir--ticket">Sacar foto del ticket<input type="file" accept="image/*" data-ticket-subir hidden></label>';
       pintarTickets(tc);
     };
@@ -1402,7 +1447,10 @@
       try { aviso('Subiendo la foto…'); ticket = await subirTicket(e.target.files[0]); pintarT(); aviso('Foto lista. Falta guardar.'); }
       catch (err) { aviso('No se pudo subir la foto. ' + errorDe(err), true); }
     });
-    tc.addEventListener('click', (e) => { if (e.target.closest('[data-ticket-quitar]')) { ticket = null; pintarT(); } });
+    tc.addEventListener('click', (e) => {
+      if (e.target.closest('[data-ticket-quitar]')) { ticket = null; pintarT(); return; }
+      const im = e.target.closest('[data-ticket-grande]') && $('img', tc); if (im && im.src) verGrande(im.src);
+    });
     // cada renglón muestra cantidad (si es material) o detalle (si es otra cosa); el total se suma solo
     const leer = () => $$('[data-renglon]', rc).map((r) => {
       const q = $('[data-r-que]', r).value, monto = num($('[data-r-monto]', r).value) || 0;
@@ -1418,8 +1466,12 @@
       $('[data-r-total]', cuerpo).textContent = money(leer().reduce((t, l) => t + l.monto, 0));
     };
     rc.addEventListener('input', ajustar); rc.addEventListener('change', ajustar);
+    rc.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-r-elegir]');
+      if (el) { const r = el.closest('[data-renglon]'); elegirCosa((k) => { $('[data-r-que]', r).value = k; el.innerHTML = queHtml(k); ajustar(); const sig = $(k.startsWith('cat:') ? '[data-r-det]' : '[data-r-cant]', r); if (sig) sig.focus(); }); return; }
+    });
     rc.addEventListener('click', (e) => { const q = e.target.closest('[data-r-quitar]'); if (q) { q.closest('[data-renglon]').remove(); if (!$('[data-renglon]', rc)) rc.insertAdjacentHTML('beforeend', renglon()); ajustar(); } });
-    $('[data-r-mas]', cuerpo).addEventListener('click', () => { rc.insertAdjacentHTML('beforeend', renglon()); ajustar(); $$('[data-r-que]', rc).pop().focus(); });
+    $('[data-r-mas]', cuerpo).addEventListener('click', () => { rc.insertAdjacentHTML('beforeend', renglon()); ajustar(); $$('[data-r-elegir]', rc).pop().click(); });
     ajustar();
     f.addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -1427,7 +1479,7 @@
       const mal = ls.find((l) => (!l.item && !l.cat) || !(l.monto > 0) || (l.item && !(l.cantidad > 0)));
       if (!ls.length || mal) {
         err.textContent = !ls.length ? 'Agregá qué se compró.' : !mal.item && !mal.cat ? 'Elegí qué fue en cada renglón.' : mal.item && !(mal.cantidad > 0) ? `Poné cuánto entró de ${nombreDe(mal.item).toLowerCase()}.` : 'Poné cuánto salió cada renglón.';
-        if (mal) $('input:not([hidden]), select', mal.r).focus();
+        if (mal) (!mal.item && !mal.cat ? $('[data-r-elegir]', mal.r) : $('[data-r-monto]', mal.r)).focus();
         return;
       }
       err.textContent = '';
@@ -1455,7 +1507,7 @@
         }
         gastos.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id);
         const entro = lineas.some((l) => l.item);
-        finMes = datos.fecha.slice(0, 7); cerrarHoja(); pintarFin(); aviso((nuevo ? 'Gasto cargado.' : 'Guardado.') + (entro ? ' Lo comprado ya está en el stock.' : ''));
+        finMes = datos.fecha.slice(0, 7); pintarFin(); if (volver) abrirDetalleFin(volver); else cerrarHoja(); aviso((nuevo ? 'Gasto cargado.' : 'Guardado.') + (entro ? ' Lo comprado ya está en el stock.' : ''));
       } catch (e2) { aviso(/lineas/.test(errorDe(e2)) ? 'Falta correr en Supabase el SQL del paso 24.' : errorDe(e2), true); }
     });
     const borrar = $('[data-borrar-gasto]', cuerpo);
@@ -1465,7 +1517,7 @@
         await api(`gastos?id=eq.${g.id}`, { method: 'DELETE' });
         if (g.ticket && !/^https:/.test(g.ticket)) fetch(`${URL_}/storage/v1/object/tickets/${g.ticket}`, { method: 'DELETE', headers: { apikey: KEY, Authorization: `Bearer ${await token()}` } }).catch(() => {});
         gastos = gastos.filter((x) => x.id !== g.id); if (movs.some((m) => m.gasto_id === g.id)) { movs = movs.filter((m) => m.gasto_id !== g.id); cargarStock().catch(() => {}); }
-        cerrarHoja(); pintarFin(); aviso('Gasto borrado.');
+        pintarFin(); if (volver) abrirDetalleFin(volver); else cerrarHoja(); aviso('Gasto borrado.');
       } catch (err) { aviso(errorDe(err), true); }
     });
   }
@@ -2158,9 +2210,7 @@
       </article>`).join('')}</div>`;
   }
 
-  // compras: el gasto también suma al stock (una sola carga)
-  const opcionesStock = (sel) => `<optgroup label="Cueros (m²)">${cueros.map((c) => `<option value="cuero:${esc(c.id)}" ${'cuero:' + c.id === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>`
-    + GRUPOS.filter(([g]) => g !== 'cuero').map(([g, n]) => `<optgroup label="${n}">${materiales.filter((m) => m.grupo === g).map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</optgroup>`).join('');
+
 
   /* ---------------- secciones (se recuerda en la dirección: #tienda, #precios) ---------------- */
   async function ir(v) {
