@@ -501,7 +501,7 @@
           <div class="pn-bloque__fila"><h3 class="pn-bloque__t">Lo que pidió</h3><button class="pn-link" type="button" data-taller>Hoja para el taller</button></div>
           <ul class="pn-pzs">${items}</ul>
           ${p.comentarios ? `<p class="pn-coment pn-coment--ped"><b>Comentario del cliente</b>${esc(p.comentarios)}</p>` : ''}
-          <details class="pn-ped__mat"><summary>Materiales que lleva</summary><div data-ped-mat><p class="pn-ayuda">Cargando…</p></div></details>
+          <details class="pn-ped__mat"${etapa(p.estado) >= 1 ? ' open' : ''}><summary>Qué se usó</summary><div data-ped-mat><p class="pn-ayuda">Cargando…</p></div></details>
         </section>
         <form class="pn-ped__gestion" data-form-pedido>
           <div class="pn-campos">
@@ -722,6 +722,7 @@
   window.addEventListener('message', async (e) => {
     const d = e.data;
     if (e.origin !== location.origin || !armando || !d || d.tipo !== 'decorate-armado' || !PIEZAS_3D.includes(d.p) || !d.st || typeof d.st !== 'object') return;
+    if (armando.form) { const fn = armando.form; armando = null; fn(d); return; }   // una pieza del pedido que se está cargando
     const { id, k } = armando; armando = null;
     const p = pedidos.find((x) => x.id === id); if (!p || !p.items[k]) return;
     const detalle = (Array.isArray(d.detalle) ? d.detalle : []).filter((x) => typeof x === 'string').slice(0, 30).map((x) => x.slice(0, 200));
@@ -751,7 +752,15 @@
             <label>Teléfono <input name="telefono" inputmode="tel" maxlength="30" placeholder="09…"></label>
             <label>Mail (si lo tenés) <input name="email" type="email" maxlength="120" autocapitalize="off"></label>
             <label>Por dónde llegó <select name="origen">${ORIGENES.filter((o) => o !== 'web').map((o) => `<option value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
-            <label class="pn-ancho">Qué pidió (una pieza por renglón) <textarea name="items" rows="3" required placeholder="Cinto faja cebra con hebilla flor&#10;Tarjetero suela"></textarea></label>
+          </div>
+        </div>
+        <div class="pn-bloque">
+          <h3 class="pn-bloque__t">Qué pidió</h3>
+          <div class="pn-np-lista" data-np-lista></div>
+          <button class="pn-link" type="button" data-np-mas>Agregar otra pieza</button>
+        </div>
+        <div class="pn-bloque">
+          <div class="pn-campos">
             <label>Precio acordado <input type="number" name="precio" min="0" step="1" inputmode="numeric" required></label>
             <label>Va a pagar con <select name="pago"><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option></select></label>
             <label class="pn-ancho">Fecha de entrega <input type="date" name="entrega" value="${new Date(Date.now() + 3 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}"></label>
@@ -760,18 +769,55 @@
         </div>
         <div class="pn-pie"><button class="pn-btn" type="submit">Guardar pedido</button></div>
       </form>`);
-    $('[data-form-nuevo]', cuerpo).addEventListener('submit', async (ev) => {
+    // cada pieza: se elige cuál es y se arma en 3D (como en la web), o se escribe si es otra cosa
+    const NOMBRE_PZ = { cinto: 'Cinto a medida', tarjetero: 'Tarjetero a medida', 'porta-lentes': 'Estuche de lentes a medida', portafuego: 'Portafuego a medida', llavero: 'Llavero a medida', pulsera: 'Pulsera a medida', collar: 'Collar a medida' };
+    const filas = [{ pieza: 'cinto', nombre: '', armado: null }];
+    const lista = $('[data-np-lista]', cuerpo), fN = $('[data-form-nuevo]', cuerpo);
+    let precioTocado = false;
+    fN.precio.addEventListener('input', () => { precioTocado = true; });
+    const pintarNp = () => {
+      lista.innerHTML = filas.map((x, i) => `<div class="pn-np" data-np="${i}">
+        <label class="pn-np__pz">Pieza <select data-np-pieza>${PIEZAS_N.map(([id, n]) => `<option value="${id}" ${x.pieza === id ? 'selected' : ''}>${n}</option>`).join('')}<option value="otra" ${x.pieza === 'otra' ? 'selected' : ''}>Otra cosa</option></select></label>
+        ${x.pieza === 'otra' ? `<label class="pn-np__n">Qué es <input data-np-nombre maxlength="120" value="${esc(x.nombre)}" placeholder="Ej.: arreglo de un cinto"></label>`
+          : x.armado ? `<div class="pn-np__ok"><b>Armado en 3D</b><span>${esc((x.armado.detalle || []).slice(0, 3).join(' · '))}</span><button class="pn-link" type="button" data-np-armar>Cambiar</button></div>`
+          : `<div class="pn-np__ok"><button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-np-armar>Armar en 3D</button><span>Se abre el armador; al terminar vuelve acá.</span></div>`}
+        ${filas.length > 1 ? '<button type="button" class="pn-mat__x" data-np-quitar aria-label="Quitar pieza">×</button>' : ''}
+      </div>`).join('');
+    };
+    pintarNp();
+    lista.addEventListener('input', (e) => { const r = e.target.closest('[data-np]'); if (r && e.target.matches('[data-np-nombre]')) filas[+r.dataset.np].nombre = e.target.value; });
+    lista.addEventListener('change', (e) => { const r = e.target.closest('[data-np]'); if (r && e.target.matches('[data-np-pieza]')) { const x = filas[+r.dataset.np]; if (x.pieza !== e.target.value) { x.pieza = e.target.value; x.armado = null; } pintarNp(); } });
+    lista.addEventListener('click', (e) => {
+      const r = e.target.closest('[data-np]'); if (!r) return; const i = +r.dataset.np, x = filas[i];
+      if (e.target.closest('[data-np-quitar]')) { filas.splice(i, 1); pintarNp(); return; }
+      if (!e.target.closest('[data-np-armar]')) return;
+      const url = `${LOCAL ? 'arma.html' : '/arma'}?p=${encodeURIComponent(x.pieza)}&panel=1${x.armado ? '&st=' + encodeURIComponent(JSON.stringify(x.armado.st)) : ''}`;
+      armando = { form: (d) => {
+        if (d.p !== x.pieza) return;
+        x.armado = { st: d.st, detalle: (Array.isArray(d.detalle) ? d.detalle : []).filter((t) => typeof t === 'string').slice(0, 30).map((t) => t.slice(0, 200)), min: Number(d.min) || 0 };
+        pintarNp();
+        if (!precioTocado) { const t = filas.reduce((s2, y) => s2 + ((y.armado && y.armado.min) || 0), 0); if (t) fN.precio.value = t; }
+        aviso('Pieza armada. Seguí con el pedido.');
+      } };
+      if (!window.open(url, '_blank')) { armando = null; aviso('El navegador no dejó abrir la pestaña del armador. Permití las ventanas emergentes para este sitio.', true); return; }
+      aviso('Armalo en la otra pestaña y tocá «Usar en el pedido» al final.');
+    });
+    $('[data-np-mas]', cuerpo).addEventListener('click', () => { filas.push({ pieza: 'cinto', nombre: '', armado: null }); pintarNp(); });
+    fN.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = ev.target, precio = num(f.precio.value);
-      const items = f.items.value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30).map((s) => ({ tipo: 'manual', nombre: s, cantidad: 1, detalle: [] }));
-      if (!items.length) { aviso('Escribí qué pidió.', true); return; }
+      const items = filas.filter((x) => (x.pieza === 'otra' ? x.nombre.trim() : true)).map((x) => (x.pieza === 'otra'
+        ? { tipo: 'manual', nombre: x.nombre.trim(), cantidad: 1, detalle: [] }
+        : { tipo: 'manual', nombre: NOMBRE_PZ[x.pieza], cantidad: 1, detalle: x.armado ? x.armado.detalle : [], ...(x.armado ? { armado: { p: x.pieza, st: x.armado.st, desde_panel: hoy() } } : {}) }));
+      if (!items.length) { aviso('Agregá qué pidió.', true); return; }
+      if (filas.some((x) => x.pieza !== 'otra' && !x.armado) && !confirm('Hay piezas sin armar en 3D. ¿Guardás igual? Las podés armar después, desde el pedido.')) return;
       try {
         const [r] = await api('pedidos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
           nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim(), ...(f.email.value.trim() ? { email: f.email.value.trim().toLowerCase() } : {}), origen: f.origen.value, pago: f.pago.value,
           items, total_min: precio, total_max: precio, precio_final: precio, estado: 'en_produccion',
           entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
         }) });
-        pedidos.unshift(completar(r)); pintar(); abrir(r.id); aviso('Pedido cargado: ' + codigo(r.id) + '.');
+        pedidos.unshift(completar(r)); const ex = r.items.some((i) => i.armado) ? await descontar(r) : ''; pintar(); abrir(r.id); aviso('Pedido cargado: ' + codigo(r.id) + '.' + ex);
       } catch (e) { aviso(errorDe(e), true); }
     });
   }
@@ -1161,7 +1207,7 @@
           <span class="pn-mov__v pn-mov__v--mas">${money(x.monto)}</span>
         </button>`).join('') : '<p class="pn-vacio pn-vacio--chico">No entraron pagos en este mes. Los pagos se anotan en cada pedido.</p>'}`;
     } else if (finVer === 'gasto') {
-      const porCat = CATS_G.map(([id, n]) => ({ n, v: Math.round(gasMes.filter((g) => catsDe(g).includes(id)).reduce((t, g) => t + g.monto / catsDe(g).length, 0)) })).filter((x) => x.v).sort((x, y) => y.v - x.v);
+      const porCat = CATS_G.map(([id, n]) => ({ n, v: Math.round(gasMes.reduce((t, g) => t + montosDe(g).filter(([c]) => c === id).reduce((u, [, v]) => u + v, 0), 0)) })).filter((x) => x.v).sort((x, y) => y.v - x.v);
       det.innerHTML = `<div class="pn-caja__t"><h2>Lo que se gastó en ${nombreMes(finMes).toLowerCase()}</h2><b class="pn-fdet__tot">${money(gasto)}</b></div>
         ${porCat.length ? `<p class="pn-fdet__cats">${porCat.map((x) => `<span>${x.n} <b>${money(x.v)}</b></span>`).join('')}</p>` : ''}
         ${gasMes.length ? gasMes.map((g) => `
@@ -1285,9 +1331,38 @@
     });
   }
 
+  // cada gasto se carga por renglones: qué se compró (un material del stock, con su cantidad) u otra cosa
+  // (anuncio, envío…), y cuánto salió cada uno. El total es la suma. Lo que es material suma al stock al guardar.
+  const OTRAS_G = ['anuncios', 'envios', 'herramientas', 'hilos', 'otro'];
+  const GRUPO_CAT = { hebilla: 'hebillas', herraje: 'herrajes', dije: 'herrajes', otro: 'hilos' };
+  const catDeLinea = (l) => l.cat || (esCuero(l.item) ? 'cuero' : GRUPO_CAT[(cosaDe(l.item) || {}).grupo] || 'otro');
+  const textoLinea = (l) => (l.item ? `${esCuero(l.item) ? 'Cuero ' + nombreDe(l.item).toLowerCase() : nombreDe(l.item)} ${cant(l.cantidad)} ${unidadDe(l.item)}` : l.detalle || catG(l.cat));
+  // cuánto fue a cada categoría: con renglones, lo exacto; los gastos viejos se reparten en partes iguales
+  const montosDe = (g) => (Array.isArray(g.lineas) && g.lineas.length
+    ? g.lineas.map((l) => [catDeLinea(l), Number(l.monto) || 0])
+    : catsDe(g).map((c) => [c, (Number(g.monto) || 0) / catsDe(g).length]));
+  function lineasDe(g) {
+    if (Array.isArray(g.lineas) && g.lineas.length) return g.lineas;
+    const ms = movs.filter((m) => m.gasto_id === g.id);
+    if (ms.length) return ms.map((m, i) => ({ item: m.item, cantidad: Number(m.cantidad), monto: i === 0 ? g.monto : '' }));
+    const cs = catsDe(g), parte = Math.floor((Number(g.monto) || 0) / cs.length);
+    return cs.map((c, i) => ({ cat: c, detalle: i === 0 ? g.detalle || '' : '', monto: i === cs.length - 1 ? (Number(g.monto) || 0) - parte * (cs.length - 1) : parte }));
+  }
+  function renglon(l = {}) {
+    const conStock = tallerListo && !falta13;
+    const otras = (conStock ? OTRAS_G : CATS_G.map(([id]) => id)).map((c) => `<option value="cat:${c}" ${l.cat === c ? 'selected' : ''}>${esc(catG(c))}</option>`).join('');
+    return `<div class="pn-renglon" data-renglon>
+      <label class="pn-renglon__que">Qué <select data-r-que><option value="">Elegí…</option>${conStock ? opcionesStock(l.item || '') : ''}<optgroup label="Otras cosas">${otras}</optgroup></select></label>
+      <label class="pn-renglon__cant" data-r-cant-l>Cantidad <span class="pn-renglon__u"><input data-r-cant type="number" min="0" step="any" inputmode="decimal" value="${l.cantidad ?? ''}"><small data-r-u></small></span></label>
+      <label class="pn-renglon__det" data-r-det-l>Detalle <input data-r-det maxlength="120" value="${esc(l.detalle || '')}" placeholder="Ej.: anuncio de Instagram, 3 días"></label>
+      <label class="pn-renglon__monto">$ <input data-r-monto type="number" min="0" step="1" inputmode="numeric" value="${l.monto ?? ''}"></label>
+      <button type="button" class="pn-mat__x" data-r-quitar aria-label="Quitar renglón">×</button>
+    </div>`;
+  }
   function abrirGasto(g) {
     const nuevo = !g; g = g || { fecha: hoy(), monto: '', categoria: '', detalle: '', ticket: null };
     let ticket = g.ticket;
+    const notaVieja = g.lineas && g.lineas.length && g.detalle === g.lineas.map(textoLinea).join(', ').slice(0, 300) ? '' : (Array.isArray(g.lineas) && g.lineas.length ? g.detalle || '' : '');
     abrirHoja(`
       <p class="pn-hoja__cod">${nuevo ? 'Gasto nuevo' : 'Gasto · ' + fecha(g.fecha)}</p>
       <h2 id="hoja-t">${nuevo ? 'Cargar un gasto' : esc(g.detalle || catG(g.categoria))}</h2>
@@ -1296,36 +1371,25 @@
           <div class="pn-ticket" data-ticket-caja></div>
         </div>
         <div class="pn-bloque">
-          <div class="pn-campos">
-            <label>Monto ($) <input name="monto" type="number" min="0" step="1" inputmode="numeric" required value="${g.monto}"></label>
-            <label>Fecha <input name="fecha" type="date" required value="${g.fecha}"></label>
-            <label class="pn-ancho">Qué fue <input name="detalle" maxlength="300" value="${esc(g.detalle || '')}" placeholder="Ej.: medio cuero cebra, 10 hebillas flor"></label>
-          </div>
-        </div>
-        <div class="pn-bloque">
-          <h3 class="pn-bloque__t">En qué</h3>
-          <p class="pn-ayuda" style="margin:-6px 0 12px">Podés marcar más de una. El monto se reparte entre las que marques.</p>
-          <div class="pn-seg" role="group" aria-label="En qué">${CATS_G.map(([id, n]) => `<label><input type="checkbox" name="categoria" value="${id}" ${catsDe(g).includes(id) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
-          <p class="pn-err" data-cat-err></p>
+          <div class="pn-bloque__fila"><h3 class="pn-bloque__t">Qué se compró</h3><label class="pn-gasto__fecha">Fecha <input name="fecha" type="date" required value="${g.fecha}"></label></div>
+          <div class="pn-renglones" data-renglones>${(nuevo ? [{}] : lineasDe(g)).map(renglon).join('')}</div>
+          <div class="pn-renglones__pie"><button class="pn-link" type="button" data-r-mas>Agregar otro renglón</button><p class="pn-renglones__tot">Total <b data-r-total>$0</b></p></div>
+          <p class="pn-err" data-r-err></p>
         </div>
         <div class="pn-bloque">
           <h3 class="pn-bloque__t">Quién lo pagó</h3>
-          <p class="pn-ayuda" style="margin:-6px 0 12px">Si lo pagó alguno de su bolsillo, el reparto se lo devuelve antes de repartir la ganancia.</p>
           <div class="pn-seg" role="radiogroup" aria-label="Quién lo pagó">${[['negocio', 'Plata del negocio'], ...[...new Set([...REPARTO.map(([n]) => n), ...(g.pago ? [g.pago] : [])])].map((n) => [n, n])].map(([v, n]) => `<label><input type="radio" name="pago" value="${esc(v)}" ${nuevo ? '' : (g.pago || 'negocio') === v ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>
           <p class="pn-err" data-pago-err></p>
         </div>
-        ${tallerListo && !falta13 ? `<div class="pn-bloque" data-compra-bloque>
-          <h3 class="pn-bloque__t">Qué entró al taller</h3>
-          <p class="pn-ayuda" style="margin:-6px 0 12px">Lo que compraste suma al stock solo. Cueros en m², lo demás por unidad.</p>
-          <div data-compra-filas>${(nuevo ? [] : movs.filter((m) => m.gasto_id === g.id)).map((m) => filaCompra({ item: m.item, cantidad: Number(m.cantidad) })).join('')}</div>
-          <button class="pn-link" type="button" data-compra-mas>Agregar lo que compraste</button>
-        </div>` : ''}
+        <div class="pn-bloque">
+          <label class="pn-ancho">Nota (opcional) <input name="nota" maxlength="300" value="${esc(nuevo ? '' : Array.isArray(g.lineas) && g.lineas.length ? notaVieja : '')}" placeholder="Ej.: compra en la curtiembre de Colonia"></label>
+        </div>
         <div class="pn-pie">
           <button class="pn-btn" type="submit">${nuevo ? 'Guardar gasto' : 'Guardar'}</button>
           ${nuevo ? '' : '<div class="pn-pie__links"><button class="pn-link pn-link--peligro" type="button" data-borrar-gasto>Borrar</button></div>'}
         </div>
       </form>`);
-    const f = $('[data-form-gasto]', cuerpo), tc = $('[data-ticket-caja]', cuerpo);
+    const f = $('[data-form-gasto]', cuerpo), tc = $('[data-ticket-caja]', cuerpo), rc = $('[data-renglones]', cuerpo);
     const pintarT = () => {
       tc.innerHTML = ticket
         ? `<div class="pn-ticket__foto"><img data-ticket="${esc(ticket)}" alt="Ticket"></div><div class="pn-ticket__acc"><label class="pn-link">Cambiar foto<input type="file" accept="image/*" data-ticket-subir hidden></label><button class="pn-link" type="button" data-ticket-quitar>Quitar</button></div>`
@@ -1339,35 +1403,48 @@
       catch (err) { aviso('No se pudo subir la foto. ' + errorDe(err), true); }
     });
     tc.addEventListener('click', (e) => { if (e.target.closest('[data-ticket-quitar]')) { ticket = null; pintarT(); } });
-    const cb = $('[data-compra-bloque]', cuerpo);
-    const unidades = () => cb && $$('[data-compra-fila]', cb).forEach((r) => { $('[data-compra-u]', r).textContent = unidadDe($('select', r).value); });
-    const cats = () => $$('[name=categoria]:checked', f).map((x) => x.value);
-    const verCompra = () => { if (cb) cb.hidden = !cats().some((c) => ['cuero', 'hebillas', 'herrajes', 'hilos'].includes(c)) && !$$('[data-compra-fila]', cb).length; };
-    if (cb) {
-      cb.addEventListener('click', (e) => {
-        if (e.target.closest('[data-compra-mas]')) { $('[data-compra-filas]', cb).insertAdjacentHTML('beforeend', filaCompra({ item: cats()[0] === 'cuero' ? 'cuero:' + (cueros[0] || {}).id : cats()[0] === 'hebillas' ? (materiales.find((m) => m.grupo === 'hebilla') || {}).id : '', cantidad: '' })); unidades(); }
-        const q = e.target.closest('[data-compra-quitar]'); if (q) { q.closest('[data-compra-fila]').remove(); verCompra(); }
+    // cada renglón muestra cantidad (si es material) o detalle (si es otra cosa); el total se suma solo
+    const leer = () => $$('[data-renglon]', rc).map((r) => {
+      const q = $('[data-r-que]', r).value, monto = num($('[data-r-monto]', r).value) || 0;
+      return q.startsWith('cat:') ? { cat: q.slice(4), detalle: $('[data-r-det]', r).value.trim(), monto, r }
+        : q ? { item: q, cantidad: Number($('[data-r-cant]', r).value) || 0, monto, r } : { vacio: !monto, monto, r };
+    });
+    const ajustar = () => {
+      $$('[data-renglon]', rc).forEach((r) => {
+        const q = $('[data-r-que]', r).value, mat = q && !q.startsWith('cat:');
+        $('[data-r-cant-l]', r).hidden = !mat; $('[data-r-det-l]', r).hidden = mat;
+        $('[data-r-u]', r).textContent = mat ? unidadDe(q) : '';
       });
-      cb.addEventListener('change', unidades);
-      f.addEventListener('change', (e) => { if (e.target.name === 'categoria') verCompra(); });
-      unidades(); verCompra();
-    }
-    const comprado_ = () => (cb ? $$('[data-compra-fila]', cb).map((r) => ({ item: $('select', r).value, cantidad: Number($('input', r).value) || 0 })).filter((x) => x.item && x.cantidad > 0) : []);
+      $('[data-r-total]', cuerpo).textContent = money(leer().reduce((t, l) => t + l.monto, 0));
+    };
+    rc.addEventListener('input', ajustar); rc.addEventListener('change', ajustar);
+    rc.addEventListener('click', (e) => { const q = e.target.closest('[data-r-quitar]'); if (q) { q.closest('[data-renglon]').remove(); if (!$('[data-renglon]', rc)) rc.insertAdjacentHTML('beforeend', renglon()); ajustar(); } });
+    $('[data-r-mas]', cuerpo).addEventListener('click', () => { rc.insertAdjacentHTML('beforeend', renglon()); ajustar(); $$('[data-r-que]', rc).pop().focus(); });
+    ajustar();
     f.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      if (!cats().length) { $('[data-cat-err]', f).textContent = 'Marcá en qué fue el gasto.'; return; }
-      $('[data-cat-err]', f).textContent = '';
+      const err = $('[data-r-err]', f), ls = leer().filter((l) => !l.vacio);
+      const mal = ls.find((l) => (!l.item && !l.cat) || !(l.monto > 0) || (l.item && !(l.cantidad > 0)));
+      if (!ls.length || mal) {
+        err.textContent = !ls.length ? 'Agregá qué se compró.' : !mal.item && !mal.cat ? 'Elegí qué fue en cada renglón.' : mal.item && !(mal.cantidad > 0) ? `Poné cuánto entró de ${nombreDe(mal.item).toLowerCase()}.` : 'Poné cuánto salió cada renglón.';
+        if (mal) $('input:not([hidden]), select', mal.r).focus();
+        return;
+      }
+      err.textContent = '';
       const pg = (f.querySelector('[name=pago]:checked') || {}).value;
       if (!pg) { $('[data-pago-err]', f).textContent = 'Marcá quién lo pagó.'; return; }
       $('[data-pago-err]', f).textContent = '';
-      const datos = { monto: num(f.monto.value) || 0, fecha: f.fecha.value, categoria: cats().join(','), detalle: f.detalle.value.trim() || null, ticket: ticket || null, pago: pg === 'negocio' ? null : pg };
+      const lineas = ls.map((l) => (l.item ? { item: l.item, cantidad: l.cantidad, monto: l.monto } : { cat: l.cat, detalle: l.detalle || null, monto: l.monto }));
+      const nota = f.nota.value.trim();
+      const datos = { monto: lineas.reduce((t, l) => t + l.monto, 0), fecha: f.fecha.value, categoria: [...new Set(lineas.map(catDeLinea))].join(','),
+        detalle: (nota || lineas.map(textoLinea).join(', ')).slice(0, 300), lineas, ticket: ticket || null, pago: pg === 'negocio' ? null : pg };
       try {
         let gid = g.id;
         if (nuevo) { const [r] = await api('gastos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) }); gastos.unshift(r); gid = r.id; }
         else { const [r] = await api(`gastos?id=eq.${g.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(datos) }); Object.assign(g, r); }
-        // lo comprado: se reemplazan los movimientos de este gasto (la base corrige lo que hay)
-        if (cb) {
-          const L = comprado_(), antes = movs.filter((m) => m.gasto_id === gid);
+        // lo que es material entra al stock: se reemplazan los movimientos de este gasto (la base corrige lo que hay)
+        if (tallerListo && !falta13) {
+          const L = lineas.filter((l) => l.item).map((l) => ({ item: l.item, cantidad: l.cantidad })), antes = movs.filter((m) => m.gasto_id === gid);
           const igual = antes.length === L.length && L.every((x) => antes.some((m) => m.item === x.item && Number(m.cantidad) === x.cantidad));
           if (!igual) {
             if (antes.length) await api(`movimientos?gasto_id=eq.${gid}`, { method: 'DELETE' });
@@ -1377,12 +1454,13 @@
           }
         }
         gastos.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id);
-        finMes = datos.fecha.slice(0, 7); cerrarHoja(); pintarFin(); aviso(nuevo ? 'Gasto cargado.' : 'Guardado.');
-      } catch (err) { aviso(errorDe(err), true); }
+        const entro = lineas.some((l) => l.item);
+        finMes = datos.fecha.slice(0, 7); cerrarHoja(); pintarFin(); aviso((nuevo ? 'Gasto cargado.' : 'Guardado.') + (entro ? ' Lo comprado ya está en el stock.' : ''));
+      } catch (e2) { aviso(/lineas/.test(errorDe(e2)) ? 'Falta correr en Supabase el SQL del paso 24.' : errorDe(e2), true); }
     });
     const borrar = $('[data-borrar-gasto]', cuerpo);
     if (borrar) borrar.addEventListener('click', async () => {
-      if (!confirm(`¿Borrar este gasto de ${money(g.monto)}? No se puede deshacer.`)) return;
+      if (!confirm(`¿Borrar este gasto de ${money(g.monto)}? No se puede deshacer.${movs.some((m) => m.gasto_id === g.id) ? ' Lo que sumó al stock se descuenta.' : ''}`)) return;
       try {
         await api(`gastos?id=eq.${g.id}`, { method: 'DELETE' });
         if (g.ticket && !/^https:/.test(g.ticket)) fetch(`${URL_}/storage/v1/object/tickets/${g.ticket}`, { method: 'DELETE', headers: { apikey: KEY, Authorization: `Bearer ${await token()}` } }).catch(() => {});
@@ -2083,7 +2161,6 @@
   // compras: el gasto también suma al stock (una sola carga)
   const opcionesStock = (sel) => `<optgroup label="Cueros (m²)">${cueros.map((c) => `<option value="cuero:${esc(c.id)}" ${'cuero:' + c.id === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>`
     + GRUPOS.filter(([g]) => g !== 'cuero').map(([g, n]) => `<optgroup label="${n}">${materiales.filter((m) => m.grupo === g).map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</optgroup>`).join('');
-  const filaCompra = (x = { item: '', cantidad: '' }) => `<div class="pn-mat" data-compra-fila><select aria-label="Qué">${opcionesStock(x.item)}</select><input type="number" min="0" step="any" inputmode="decimal" value="${x.cantidad}" aria-label="Cuánto"><span class="pn-mat__sub" data-compra-u></span><button type="button" class="pn-mat__x" data-compra-quitar aria-label="Quitar">×</button></div>`;
 
   /* ---------------- secciones (se recuerda en la dirección: #tienda, #precios) ---------------- */
   async function ir(v) {

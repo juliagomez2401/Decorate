@@ -1169,3 +1169,31 @@ input[name="precio_final"] { -moz-appearance: textfield; }
 .pn-cifra__n { font-size: clamp(22px, 2vw, 28px); font-weight: 650; letter-spacing: -.02em; }
 .pn-cifra { min-height: 96px; }
 .pn-ped__gestion { border-radius: 10px; }
+
+/* gastos por renglones */
+.pn-gasto__fecha { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--suave); }
+.pn-gasto__fecha input { width: auto; min-height: 36px; }
+.pn-renglones { display: grid; gap: 10px; margin-top: 12px; }
+.pn-renglon { display: grid; grid-template-columns: 1fr 1fr 28px; grid-template-areas: "que que x" "cant monto ."; gap: 8px 10px; align-items: end; padding: 12px; border: 1px solid var(--linea); border-radius: 8px; background: #faf8f5; }
+.pn-renglon label { display: grid; gap: 4px; font-size: 12.5px; color: var(--suave); }
+.pn-renglon__que { grid-area: que; }
+.pn-renglon__cant, .pn-renglon__det { grid-area: cant; }
+.pn-renglon__monto { grid-area: monto; }
+.pn-renglon .pn-mat__x { grid-area: x; align-self: center; }
+.pn-renglon__u { display: flex; align-items: center; gap: 6px; }
+.pn-renglon__u small { font-size: 12.5px; color: var(--tenue); min-width: 22px; }
+.pn-renglones__pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.pn-renglones__tot { margin: 0; font-size: 14px; color: var(--suave); }
+.pn-renglones__tot b { margin-left: 8px; font-size: 18px; font-weight: 650; color: var(--tinta); font-variant-numeric: tabular-nums; }
+@media (min-width: 700px) {
+  .pn-renglon { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 120px 28px; grid-template-areas: "que cant monto x"; }
+}
+
+/* cargar un pedido: cada pieza, armada en 3D */
+.pn-np-lista { display: grid; gap: 10px; margin: 12px 0; }
+.pn-np { position: relative; display: grid; gap: 10px; padding: 12px 40px 12px 12px; border: 1px solid var(--linea); border-radius: 8px; background: #faf8f5; }
+.pn-np label { display: grid; gap: 4px; font-size: 12.5px; color: var(--suave); }
+.pn-np .pn-mat__x { position: absolute; top: 10px; right: 8px; }
+.pn-np__ok { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; color: var(--suave); }
+.pn-np__ok b { color: var(--verde); font-weight: 600; }
+@media (min-width: 700px) { .pn-np { grid-template-columns: 220px 1fr; align-items: end; } }
