@@ -1261,3 +1261,7 @@ button.pn-ticket__foto { display: block; width: 100%; padding: 0; cursor: zoom-i
 .pn-pick__i .pn-cosa__f { width: 100%; height: auto; aspect-ratio: 4 / 3; }
 .pn-pick__i b { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
 .pn-pick__i small { font-size: 12px; color: var(--tenue); }
+
+/* tocar afuera sin querer: la hoja avisa en vez de cerrarse */
+@keyframes pn-sacude { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.pn-sacude { animation: pn-sacude .3s ease both; }

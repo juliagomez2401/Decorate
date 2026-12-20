@@ -440,14 +440,23 @@
   /* ---------------- hoja (detalle) ---------------- */
   const hoja = $('[data-hoja]'), cuerpo = $('[data-hoja-cuerpo]');
   let cierreT, quieto = false;   // quieto: se vuelve a pintar la misma hoja sin animar (al guardar)
-  function abrirHoja(html, ancha) { clearTimeout(cierreT); hoja.classList.toggle('pn-hoja--ancha', !!ancha); cuerpo.classList.toggle('quieto', quieto); quieto = false; hoja.classList.remove('is-saliendo'); cuerpo.innerHTML = html; hoja.hidden = false; document.body.classList.add('sin-scroll'); if (!cuerpo.classList.contains('quieto')) hoja.querySelector('.pn-hoja__in').scrollTop = 0; }
+  function abrirHoja(html, ancha) { clearTimeout(cierreT); hoja.classList.toggle('pn-hoja--ancha', !!ancha); cuerpo.classList.toggle('quieto', quieto); quieto = false; hoja.classList.remove('is-saliendo'); cuerpo.innerHTML = html; sinGuardar = false; hoja.hidden = false; document.body.classList.add('sin-scroll'); if (!cuerpo.classList.contains('quieto')) hoja.querySelector('.pn-hoja__in').scrollTop = 0; }
   function cerrarHoja() {
     if (hoja.hidden) return;
     hoja.classList.add('is-saliendo'); document.body.classList.remove('sin-scroll');
     cierreT = setTimeout(() => { hoja.hidden = true; hoja.classList.remove('is-saliendo'); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280);
   }
-  $$('[data-cerrar]', hoja).forEach((b) => b.addEventListener('click', cerrarHoja));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !hoja.hidden) cerrarHoja(); });
+  // lo que se está cargando (pedido o gasto nuevo) no se pierde por tocar afuera sin querer
+  let sinGuardar = false;
+  const cuidar = (e) => { if (e.target.closest('[data-form-nuevo], [data-form-gasto]')) sinGuardar = true; };
+  cuerpo.addEventListener('input', cuidar); cuerpo.addEventListener('change', cuidar);
+  function quiereCerrar(desdeAfuera) {
+    if (!sinGuardar) { cerrarHoja(); return; }
+    if (desdeAfuera) { const i = hoja.querySelector('.pn-hoja__in'); i.classList.remove('pn-sacude'); void i.offsetWidth; i.classList.add('pn-sacude'); aviso('Para salir sin guardar, tocá la cruz.'); return; }
+    if (confirm('¿Salís sin guardar? Se pierde lo que cargaste.')) cerrarHoja();
+  }
+  $$('[data-cerrar]', hoja).forEach((b) => b.addEventListener('click', () => quiereCerrar(b.classList.contains('pn-hoja__velo'))));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !hoja.hidden) quiereCerrar(false); });
 
   // teléfono de Uruguay a WhatsApp: 091 961 489 → 59891961489
   const waNum = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '598' + d.slice(1); else if (d.length === 8 && d.startsWith('9')) d = '598' + d; return d; };
@@ -722,7 +731,7 @@
   window.addEventListener('message', async (e) => {
     const d = e.data;
     if (e.origin !== location.origin || !armando || !d || d.tipo !== 'decorate-armado' || !PIEZAS_3D.includes(d.p) || !d.st || typeof d.st !== 'object') return;
-    if (armando.form) { const fn = armando.form; armando = null; fn(d); return; }   // una pieza del pedido que se está cargando
+    if (armando.form) { const fn = armando.form; armando = null; sinGuardar = true; fn(d); return; }   // una pieza del pedido que se está cargando
     const { id, k } = armando; armando = null;
     const p = pedidos.find((x) => x.id === id); if (!p || !p.items[k]) return;
     const detalle = (Array.isArray(d.detalle) ? d.detalle : []).filter((x) => typeof x === 'string').slice(0, 30).map((x) => x.slice(0, 200));
@@ -740,6 +749,7 @@
   }
 
   /* ---------------- cargar un pedido a mano (los que llegan por WhatsApp, Instagram o en persona) ---------------- */
+  const masDias = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   function nuevo() {
     abrirHoja(`
       <p class="pn-hoja__cod">Pedido nuevo</p>
@@ -763,7 +773,8 @@
           <div class="pn-campos">
             <label>Precio acordado <input type="number" name="precio" min="0" step="1" inputmode="numeric" required></label>
             <label>Va a pagar con <select name="pago"><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option></select></label>
-            <label class="pn-ancho">Fecha de entrega <input type="date" name="entrega" value="${new Date(Date.now() + 3 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}"></label>
+            <label>Fecha del pedido <input type="date" name="hecho" required value="${hoy()}" max="${hoy()}"></label>
+            <label>Fecha de entrega <input type="date" name="entrega" value="${masDias(hoy(), 3)}"></label>
             <label class="pn-ancho">Notas <textarea name="notas" rows="2"></textarea></label>
           </div>
         </div>
@@ -773,6 +784,8 @@
     const NOMBRE_PZ = { cinto: 'Cinto a medida', tarjetero: 'Tarjetero a medida', 'porta-lentes': 'Estuche de lentes a medida', portafuego: 'Portafuego a medida', llavero: 'Llavero a medida', pulsera: 'Pulsera a medida', collar: 'Collar a medida' };
     const filas = [{ pieza: 'cinto', nombre: '', armado: null }];
     const lista = $('[data-np-lista]', cuerpo), fN = $('[data-form-nuevo]', cuerpo);
+    let entregaTocada = false; fN.entrega.addEventListener('input', () => { entregaTocada = true; });
+    fN.hecho.addEventListener('change', () => { if (!entregaTocada && fN.hecho.value) fN.entrega.value = masDias(fN.hecho.value, 3); });
     let precioTocado = false;
     fN.precio.addEventListener('input', () => { precioTocado = true; });
     const pintarNp = () => {
@@ -816,6 +829,7 @@
           nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim(), ...(f.email.value.trim() ? { email: f.email.value.trim().toLowerCase() } : {}), origen: f.origen.value, pago: f.pago.value,
           items, total_min: precio, total_max: precio, precio_final: precio, estado: 'en_produccion',
           entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
+          ...(f.hecho.value && f.hecho.value !== hoy() ? { creado: f.hecho.value + 'T12:00:00-03:00' } : {}),
         }) });
         pedidos.unshift(completar(r)); const ex = r.items.some((i) => i.armado) ? await descontar(r) : ''; pintar(); abrir(r.id); aviso('Pedido cargado: ' + codigo(r.id) + '.' + ex);
       } catch (e) { aviso(errorDe(e), true); }
