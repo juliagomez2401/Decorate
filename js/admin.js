@@ -1326,23 +1326,19 @@
           ${fila('Se gastó', R.g ? '−' + money(R.g) : money(0))}
           ${R.reparte ? fila('Queda para repartir', money(R.ganancia), 'pn-cuenta__total') : fila('Falta recuperar', money(R.falta), 'pn-cuenta__total es-neg')}
         </div>`;
-    const nombres = [...new Set([...REPARTO.map(([n]) => n), ...Object.keys(R.debe), ...Object.keys(R.pusoMes)])];
     c.innerHTML = `<div class="pn-caja__t"><h2>Reparto de ${mes}</h2></div>
-      <p class="pn-caja__sub">Con ganancia, primero se devuelve lo que cada uno puso y el resto va ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Con pérdida, pasa al mes siguiente.</p>
+      <p class="pn-caja__sub">La ganancia va ${REPARTO.map(([n, p]) => `${Math.round(p * 100)}% ${n}`).join(' y ')}. Con pérdida, pasa al mes siguiente.</p>
       <div class="pn-plata__in">
         ${cuenta}
         <div>
-          ${R.reparte ? `<div class="pn-rep">${R.gente.map((x) => `<div class="pn-cuenta pn-rep__p">
-            <p class="pn-rep__n">${esc(x.q)}${x.pct ? ` <small>${Math.round(x.pct * 100)}%</small>` : ''}</p>
-            ${x.devuelve ? fila('Se le devuelve lo que puso', money(x.devuelve)) : ''}
-            ${fila('Su parte de la ganancia', money(x.parte))}
-            ${fila('Recibe', money(x.recibe), 'pn-cuenta__total')}
+          ${R.reparte ? `<div class="pn-rep">${R.gente.filter((x) => x.pct).map((x) => `<div class="pn-cuenta pn-rep__p">
+            <p class="pn-rep__n">${esc(x.q)} <small>${Math.round(x.pct * 100)}%</small></p>
+            ${fila('Ganancia', money(x.parte), 'pn-cuenta__total')}
           </div>`).join('')}</div>
-          <p class="pn-rep__cierre">Para cerrar ${mes}: ${R.gente.map((x) => `${esc(x.q)} recibe ${money(x.recibe)}`).join(' y ')}.</p>`
-          : `<div class="pn-rep">${nombres.filter((q) => REPARTO.some(([n]) => n === q) || R.debe[q]).map((q) => `<div class="pn-cuenta pn-rep__p">
-            <p class="pn-rep__n">${esc(q)}</p>
-            ${fila('Pagó de su bolsillo este mes', money(R.pusoMes[q] || 0))}
-            ${fila('Se le devuelve cuando haya ganancia', money(R.debe[q] || 0), 'pn-cuenta__total')}
+          <p class="pn-rep__cierre">En ${mes}: ${R.gente.filter((x) => x.pct).map((x) => `${esc(x.q)} gana ${money(x.parte)}`).join(' y ')}.</p>`
+          : `<div class="pn-rep">${REPARTO.map(([q, pct]) => `<div class="pn-cuenta pn-rep__p">
+            <p class="pn-rep__n">${esc(q)} <small>${Math.round(pct * 100)}%</small></p>
+            ${fila('Ganancia', money(0), 'pn-cuenta__total')}
           </div>`).join('')}</div>
           <p class="pn-rep__cierre">${!R.e && !R.g && !pendAntes ? `En ${mes} no entró ni se gastó nada.` : R.falta === 0 ? `En ${mes} quedaron justo: no hay ganancia para repartir.` : `En ${mes} no se reparte nada: todavía faltan ${money(R.falta)} para cubrir lo gastado.${R.caja > 0 ? ` Los ${money(R.caja)} que entraron quedan guardados para eso.` : ''}`}</p>`}
         </div>
@@ -1615,14 +1611,15 @@
 
     // cuándo entran: solo los de la web (los cargados a mano tienen la hora en que se cargaron), en hora de Uruguay
     const HORA = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Montevideo', weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
-    const web = ps.filter((p) => p.origen === 'web').map((p) => { const pt = Object.fromEntries(HORA.formatToParts(new Date(p.creado)).map((x) => [x.type, x.value])); return { d: pt.weekday, h: +pt.hour }; });
+    const cuandoDe = (p) => { const pt = Object.fromEntries(HORA.formatToParts(new Date(p.creado)).map((x) => [x.type, x.value])); return { d: pt.weekday, h: +pt.hour }; };
+    const todos = ps.map(cuandoDe), web = ps.filter((p) => p.origen === 'web').map(cuandoDe);   // la hora solo es exacta en los de la web
     const DIAS = [['Mon', 'Lunes'], ['Tue', 'Martes'], ['Wed', 'Miércoles'], ['Thu', 'Jueves'], ['Fri', 'Viernes'], ['Sat', 'Sábado'], ['Sun', 'Domingo']];
     const FRANJAS = [['Mañana (6 a 12)', 6, 12], ['Tarde (12 a 19)', 12, 19], ['Noche (19 a 24)', 19, 24], ['Madrugada (0 a 6)', 0, 6]];
-    const porDia = DIAS.map(([k, n]) => ({ n, c: web.filter((x) => x.d === k).length }));
+    const porDia = DIAS.map(([k, n]) => ({ n, c: todos.filter((x) => x.d === k).length }));
     const porFranja = FRANJAS.map(([n, a, z]) => ({ n, c: web.filter((x) => x.h >= a && x.h < z).length }));
     const mejor = (xs) => { const t = Math.max(...xs.map((x) => x.c)); const m = xs.filter((x) => x.c === t && t > 0); return m.length === 1 ? m[0].n : ''; };
     const mDia = mejor(porDia), mFr = mejor(porFranja);
-    const fraseCuando = web.length < 5 ? `Con ${web.length} pedido${web.length === 1 ? '' : 's'} de la web todavía es poco para sacar conclusiones.`
+    const fraseCuando = todos.length < 5 ? `Con ${todos.length} pedido${todos.length === 1 ? '' : 's'} todavía es poco para sacar conclusiones.`
       : mDia || mFr ? `Entran más ${mDia ? 'los ' + ({ Sábado: 'sábados', Domingo: 'domingos' }[mDia] || mDia.toLowerCase()) : ''}${mDia && mFr ? ', ' : ''}${mFr ? 'de ' + mFr.split(' (')[0].toLowerCase() : ''}: un buen momento para publicar o tener anuncios activos.` : '';
 
     // uno o dos colores; las combinaciones de dos colores
@@ -1646,13 +1643,13 @@
       // si no la sabía al pedir, la que se confirmó después por WhatsApp
       if (!v && i.p && i.p.medida_ok) { const n = String(i.p.medida_ok).match(/\d+/); if (n) { v = +n[0]; cm = /cm/i.test(i.p.medida_ok) && !/talle/i.test(i.p.medida_ok); } }
       if (v) { const x = cm ? r5(v) : v; return { k: pieza + (cm ? 'cm' : 't') + x, n: cm ? `${pieza}, ${x} cm` : `${pieza}, talle ${x}`, c }; }
-      return st.medida === 'nose' || st.talle === 'nose' || /a confirmar/i.test(det) ? { k: pieza + '?', n: `${pieza}, medida sin anotar`, c } : null; });
+      return null; });
     const colores = contarPor(armados, (i) => (cuerosDe(i).length > 1 ? { k: 'dos', n: 'Dos colores' } : cuerosDe(i).length ? { k: 'uno', n: 'Un solo color' } : null));
     const combos = contarPor(armados.filter((i) => cuerosDe(i).length > 1), (i) => { const [a, b] = cuerosDe(i); const par = [a, b].sort(); return { k: par.join('+'), n: `${nombreCuero(par[0])} y ${nombreCuero(par[1]).toLowerCase()}` }; });
 
-    $('[data-vt-rankings]').innerHTML = caja('De dónde llegan', 'Pedidos y lo vendido por cada lado. En los de la web, lo que contestó el cliente a «¿Cómo nos conociste?».', contarPor(ps, (p) => (p.origen === 'web' ? { k: 'web:' + (CONOCIO[p.conocio] ? p.conocio : ''), n: 'Web · ' + (CONOCIO[p.conocio] || 'no contestó'), v: precioDe(p) } : { k: p.origen, n: ORIG[p.origen] || p.origen, v: precioDe(p) })), true)
+    $('[data-vt-rankings]').innerHTML = caja('De dónde llegan', 'Pedidos y lo vendido por cada lado. En los de la web, lo que contestó el cliente a «¿Cómo nos conociste?».', contarPor(ps, (p) => (p.origen === 'web' ? { k: 'web:' + (CONOCIO[p.conocio] ? p.conocio : ''), n: CONOCIO[p.conocio] ? 'Web · ' + CONOCIO[p.conocio] : 'Web', v: precioDe(p) } : { k: p.origen, n: ORIG[p.origen] || p.origen, v: precioDe(p) })), true)
       + caja('Qué piezas', 'Cuántas se pidieron de cada una.', contarPor(items, (i) => ({ k: tipoPieza(i), n: tipoPieza(i), c: i.cantidad || 1 })), false)
-      + caja('Qué días entran', 'Pedidos de la web, por día de la semana.', porDia, false, fraseCuando)
+      + caja('Qué días entran', 'Todos los pedidos, por día de la semana.', porDia, false, fraseCuando)
       + caja('A qué hora', 'Pedidos de la web, en hora de Uruguay.', porFranja, false)
       + caja('Qué cueros', 'Los que eligen en «Armá el tuyo».', contarPor(items, (i) => cuerosDe(i).map((c) => ({ k: c, n: nombreCuero(c) }))), false)
       + caja('Uno o dos colores', 'En todas las piezas armadas.', colores, false)
