@@ -451,8 +451,9 @@
   const cuidar = (e) => { if (e.target.closest('[data-form-nuevo], [data-form-gasto]')) sinGuardar = true; };
   cuerpo.addEventListener('input', cuidar); cuerpo.addEventListener('change', cuidar);
   function quiereCerrar(desdeAfuera) {
-    if (!sinGuardar) { cerrarHoja(); return; }
-    if (desdeAfuera) { const i = hoja.querySelector('.pn-hoja__in'); i.classList.remove('pn-sacude'); void i.offsetWidth; i.classList.add('pn-sacude'); aviso('Para salir sin guardar, tocá la cruz.'); return; }
+    const cargando = !!cuerpo.querySelector('[data-form-nuevo], [data-form-gasto]');
+    if (!sinGuardar && !(desdeAfuera && cargando)) { cerrarHoja(); return; }
+    if (desdeAfuera) { const i = hoja.querySelector('.pn-hoja__in'); i.classList.remove('pn-sacude'); void i.offsetWidth; i.classList.add('pn-sacude'); aviso(sinGuardar ? 'Para salir sin guardar, tocá la cruz.' : 'Para cerrar, tocá la cruz.'); return; }
     if (confirm('¿Salís sin guardar? Se pierde lo que cargaste.')) cerrarHoja();
   }
   $$('[data-cerrar]', hoja).forEach((b) => b.addEventListener('click', () => quiereCerrar(b.classList.contains('pn-hoja__velo'))));
@@ -515,6 +516,7 @@
         <form class="pn-ped__gestion" data-form-pedido>
           <div class="pn-campos">
             <label>Precio <input type="number" name="precio_final" min="0" step="1" inputmode="numeric" value="${precioFijo(p) ?? ''}"></label>
+            <label>Pedido el <input type="date" name="hecho" max="${hoy()}" value="${diaDe(p.creado)}"></label>
             <label>Entrega <input type="date" name="entrega" value="${p.entrega || ''}"></label>
             ${tieneMedida && 'medida_ok' in p ? `<label class="pn-ancho">Medida confirmada <input name="medida_ok" maxlength="60" value="${esc(p.medida_ok || '')}" placeholder="Ej.: 92 cm, o talle 85"></label>` : ''}
           </div>
@@ -622,6 +624,7 @@
     Promise.race([Promise.all(imgs), new Promise((ok) => setTimeout(ok, 2500))]).then(() => window.print());
   }
 
+  const diaDe = (t) => (t ? new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' }) : '');
   const num = (v) => (v === '' || v == null ? null : Math.round(Number(v)));
   // lo del formulario del pedido. "cobrado" es la suma de los pagos (es lo que ve el cliente en su seguimiento)
   function datosDe(f, p, pg) {
@@ -630,6 +633,7 @@
       precio_final: num(f.precio_final.value), entrega: f.entrega.value || null,
       cobrado: suma || null, cobrado_el: ult ? ult.fecha : null, cobro_medio: ult ? ult.medio : null,
     };
+    if (f.hecho && f.hecho.value && f.hecho.value !== diaDe(p.creado)) d.creado = f.hecho.value + 'T12:00:00-03:00';
     if ('pagos' in p) d.pagos = pg;                     // sin el paso 12 todavía: solo el total
     if (f.medida_ok) d.medida_ok = f.medida_ok.value.trim() || null;
     if (f.notas) d.notas = f.notas.value.trim() || null;
