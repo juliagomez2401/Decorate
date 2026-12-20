@@ -52,6 +52,7 @@ window.DT = {
     { id: 'jaguar', name: 'Jaguar', familia: 'pelo' },
     { id: 'tigre', name: 'Tigre', familia: 'pelo' },
     { id: 'vaca', name: 'Vaca', familia: 'pelo' },
+    { id: 'bambi', name: 'Bambi', familia: 'pelo' },
     { id: 'negro', name: 'Negro', familia: 'liso' },
     { id: 'blanco', name: 'Blanco', familia: 'liso' },
     { id: 'suela', name: 'Suela', familia: 'liso' },
