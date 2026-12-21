@@ -1265,3 +1265,10 @@ button.pn-ticket__foto { display: block; width: 100%; padding: 0; cursor: zoom-i
 /* tocar afuera sin querer: la hoja avisa en vez de cerrarse */
 @keyframes pn-sacude { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 .pn-sacude { animation: pn-sacude .3s ease both; }
+
+/* cargar pedido: una pieza de la tienda */
+.pn-np { grid-template-columns: minmax(0, 1fr); }
+.pn-np select, .pn-np input { width: 100%; min-width: 0; }
+.pn-np__tienda { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.pn-np__tienda .pn-elegir { width: 100%; min-width: 0; }
+.pn-np__tienda .pn-elegir span { min-width: 0; white-space: normal; }

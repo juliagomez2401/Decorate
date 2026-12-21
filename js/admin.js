@@ -754,6 +754,45 @@
 
   /* ---------------- cargar un pedido a mano (los que llegan por WhatsApp, Instagram o en persona) ---------------- */
   const masDias = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  // elegir una pieza de la tienda: primero la categoría, después la pieza con su foto y su precio. "ya": las únicas que ya están en el pedido
+  const TALLES_PZ = { cintos: ['75', '80', '85', '90', '95', '100', '105', '110', '115', '120'], pulseras: ['XS', 'S', 'M', 'L', 'XL', 'Regulable'] };   // los mismos que en la web
+  const pideTalle = (x) => x.cat === 'pulseras' || (x.cat === 'cintos' && !unicaDe(x));
+  function elegirDeTienda(ya, alElegir) {
+    const hay = stock.filter((x) => x.estado === 'disponible' && !ya.includes(x.id));
+    const cats = CATS.map(([id, n]) => [id, n, hay.filter((x) => x.cat === id)]).filter((c) => c[2].length);
+    const foto = (x) => { const f = x.portada || (x.fotos || [])[0]; return `<i class="pn-cosa__f"${f ? ` style="background-image:url('${esc(fotoUrl(f))}')"` : ''}></i>`; };
+    const item = (x) => `<button type="button" class="pn-pick__i" data-pk-pieza="${esc(x.id)}">${foto(x)}<b>${esc(x.name)}</b><small>${esc(String(x.id).toUpperCase())} · ${precioPieza(x)}</small></button>`;
+    const z = document.createElement('div'); z.className = 'pn-pick'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', 'Elegí la pieza de la tienda');
+    const cruz = '<button type="button" class="pn-pick__x" data-pk-cerrar aria-label="Cerrar">×</button>';
+    z.innerHTML = `<div class="pn-pick__in"><div class="pn-pick__cab"><button type="button" class="pn-link" data-pk-volver hidden>Volver</button><h3 data-pk-t>¿Qué pieza de la tienda?</h3>${cruz}</div>
+      <input class="pn-buscar pn-pick__buscar" type="search" placeholder="Buscar por nombre o código" data-pk-buscar aria-label="Buscar pieza"><div data-pk-cuerpo></div></div>`;
+    const caja = $('[data-pk-cuerpo]', z), busca = $('[data-pk-buscar]', z);
+    const mostrar = (cat) => {
+      const c = cats.find((x) => x[0] === cat), q = plano(busca.value);
+      $('[data-pk-volver]', z).hidden = !c; $('[data-pk-t]', z).textContent = c ? c[1] : '¿Qué pieza de la tienda?';
+      const l = (c ? c[2] : hay).filter((x) => !q || plano(x.name + ' ' + x.id).includes(q));
+      caja.innerHTML = !c && !q && cats.length ? `<div class="pn-pick__grupos">${cats.map(([id, n, xs]) => `<button type="button" class="pn-pick__g" data-pk-grupo="${id}">${foto(xs[0])}<span><b>${n}</b><small>${xs.length} ${xs.length === 1 ? 'pieza' : 'piezas'}</small></span></button>`).join('')}</div>`
+        : l.length ? `<div class="pn-pick__items">${l.map(item).join('')}</div>` : '<p class="pn-vacio pn-vacio--chico">No hay piezas a la venta con ese nombre.</p>';
+    };
+    let cat = ''; mostrar(cat);
+    const cerrar = () => { z.remove(); document.removeEventListener('keydown', tecla, true); };
+    const tecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } };
+    z.addEventListener('click', (e) => {
+      if (e.target === z || e.target.closest('[data-pk-cerrar]')) { cerrar(); return; }
+      if (e.target.closest('[data-pk-volver]')) { cat = ''; busca.value = ''; mostrar(cat); return; }
+      const g = e.target.closest('[data-pk-grupo]'); if (g) { cat = g.dataset.pkGrupo; mostrar(cat); return; }
+      const b = e.target.closest('[data-pk-pieza]'); if (b) { cerrar(); alElegir(stock.find((x) => x.id === b.dataset.pkPieza)); }
+    });
+    busca.addEventListener('input', () => mostrar(cat));
+    document.addEventListener('keydown', tecla, true); document.body.appendChild(z);
+  }
+  // como la guarda la web al pedirla
+  function itemDeTienda(x, talle) {
+    const f = x.portada || (x.fotos || [])[0], u = f ? fotoUrl(f) : '';
+    return { tipo: 'stock', id: x.id, nombre: x.name, cantidad: 1, min: x.min, max: x.max,
+      detalle: [...(unicaDe(x) ? ['Pieza única'] : []), 'Código ' + String(x.id).toUpperCase(), ...(pideTalle(x) ? [talle ? 'Talle ' + talle : 'Talle a confirmar por WhatsApp'] : x.talle ? ['Talle ' + x.talle] : [])],
+      foto: u ? (/^https?:/.test(u) ? u : 'https://decorate.com.uy/' + u) : null, link: 'https://decorate.com.uy/producto?id=' + encodeURIComponent(x.id) };
+  }
   function nuevo() {
     abrirHoja(`
       <p class="pn-hoja__cod">Pedido nuevo</p>
@@ -794,26 +833,37 @@
     fN.precio.addEventListener('input', () => { precioTocado = true; });
     const pintarNp = () => {
       lista.innerHTML = filas.map((x, i) => `<div class="pn-np" data-np="${i}">
-        <label class="pn-np__pz">Pieza <select data-np-pieza>${PIEZAS_N.map(([id, n]) => `<option value="${id}" ${x.pieza === id ? 'selected' : ''}>${n}</option>`).join('')}<option value="otra" ${x.pieza === 'otra' ? 'selected' : ''}>Otra cosa</option></select></label>
-        ${x.pieza === 'otra' ? `<label class="pn-np__n">Qué es <input data-np-nombre maxlength="120" value="${esc(x.nombre)}" placeholder="Ej.: arreglo de un cinto"></label>`
+        <label class="pn-np__pz">Pieza <select data-np-pieza>${PIEZAS_N.map(([id, n]) => `<option value="${id}" ${x.pieza === id ? 'selected' : ''}>${n}</option>`).join('')}<option value="tienda" ${x.pieza === 'tienda' ? 'selected' : ''}>Una pieza de la tienda</option><option value="otra" ${x.pieza === 'otra' ? 'selected' : ''}>Otra cosa</option></select></label>
+        ${x.pieza === 'tienda' ? `<div class="pn-np__tienda"><button type="button" class="pn-elegir" data-np-tienda>${x.st ? `<i class="pn-cosa__f" style="background-image:url('${esc(fotoUrl(x.st.portada || (x.st.fotos || [])[0]))}')"></i><span>${esc(x.st.name)} · ${precioPieza(x.st)}</span><small>Cambiar</small>` : '<span class="es-vacio">Elegí la pieza</span>'}</button>
+            ${x.st && pideTalle(x.st) ? `<label>Talle <select data-np-talle><option value="">A confirmar</option>${TALLES_PZ[x.st.cat].map((t) => `<option ${x.talle === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}</div>`
+          : x.pieza === 'otra' ? `<label class="pn-np__n">Qué es <input data-np-nombre maxlength="120" value="${esc(x.nombre)}" placeholder="Ej.: arreglo de un cinto"></label>`
           : x.armado ? `<div class="pn-np__ok"><b>Armado en 3D</b><span>${esc((x.armado.detalle || []).slice(0, 3).join(' · '))}</span><button class="pn-link" type="button" data-np-armar>Cambiar</button></div>`
           : `<div class="pn-np__ok"><button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-np-armar>Armar en 3D</button><span>Se abre el armador; al terminar vuelve acá.</span></div>`}
         ${filas.length > 1 ? '<button type="button" class="pn-mat__x" data-np-quitar aria-label="Quitar pieza">×</button>' : ''}
       </div>`).join('');
     };
     pintarNp();
+    // el precio se completa con lo que suman las piezas, salvo que ya lo hayan escrito
+    const sumarNp = () => { if (precioTocado) return; const t = filas.reduce((a, y) => a + (y.st ? Number(y.st.min) || 0 : (y.armado && y.armado.min) || 0), 0); fN.precio.value = t || ''; };
+    const abrirTienda = async (x) => {
+      try { await cargarStock(); } catch (e) { aviso(errorDe(e), true); return; }
+      if (!fN.isConnected) return;
+      elegirDeTienda(filas.filter((y) => y !== x && y.st && unicaDe(y.st)).map((y) => y.st.id), (st) => { x.st = st; x.talle = ''; sinGuardar = true; pintarNp(); sumarNp(); });
+    };
     lista.addEventListener('input', (e) => { const r = e.target.closest('[data-np]'); if (r && e.target.matches('[data-np-nombre]')) filas[+r.dataset.np].nombre = e.target.value; });
-    lista.addEventListener('change', (e) => { const r = e.target.closest('[data-np]'); if (r && e.target.matches('[data-np-pieza]')) { const x = filas[+r.dataset.np]; if (x.pieza !== e.target.value) { x.pieza = e.target.value; x.armado = null; } pintarNp(); } });
+    lista.addEventListener('change', (e) => { const r = e.target.closest('[data-np]'); if (r && e.target.matches('[data-np-pieza]')) { const x = filas[+r.dataset.np]; if (x.pieza !== e.target.value) { x.pieza = e.target.value; x.armado = null; x.st = null; x.talle = ''; } pintarNp(); sumarNp(); if (x.pieza === 'tienda') abrirTienda(x); }
+      else if (r && e.target.matches('[data-np-talle]')) filas[+r.dataset.np].talle = e.target.value; });
     lista.addEventListener('click', (e) => {
       const r = e.target.closest('[data-np]'); if (!r) return; const i = +r.dataset.np, x = filas[i];
-      if (e.target.closest('[data-np-quitar]')) { filas.splice(i, 1); pintarNp(); return; }
+      if (e.target.closest('[data-np-quitar]')) { filas.splice(i, 1); pintarNp(); sumarNp(); return; }
+      if (e.target.closest('[data-np-tienda]')) { abrirTienda(x); return; }
       if (!e.target.closest('[data-np-armar]')) return;
       const url = `${LOCAL ? 'arma.html' : '/arma'}?p=${encodeURIComponent(x.pieza)}&panel=1${x.armado ? '&st=' + encodeURIComponent(JSON.stringify(x.armado.st)) : ''}`;
       armando = { form: (d) => {
         if (d.p !== x.pieza) return;
         x.armado = { st: d.st, detalle: (Array.isArray(d.detalle) ? d.detalle : []).filter((t) => typeof t === 'string').slice(0, 30).map((t) => t.slice(0, 200)), min: Number(d.min) || 0 };
         pintarNp();
-        if (!precioTocado) { const t = filas.reduce((s2, y) => s2 + ((y.armado && y.armado.min) || 0), 0); if (t) fN.precio.value = t; }
+        sumarNp();
         aviso('Pieza armada. Seguí con el pedido.');
       } };
       if (!window.open(url, '_blank')) { armando = null; aviso('El navegador no dejó abrir la pestaña del armador. Permití las ventanas emergentes para este sitio.', true); return; }
@@ -823,19 +873,29 @@
     fN.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = ev.target, precio = num(f.precio.value);
-      const items = filas.filter((x) => (x.pieza === 'otra' ? x.nombre.trim() : true)).map((x) => (x.pieza === 'otra'
+      if (filas.some((x) => x.pieza === 'tienda' && !x.st)) { aviso('Elegí la pieza de la tienda.', true); $$('[data-np-tienda]', lista).find((b) => $('.es-vacio', b)).focus(); return; }
+      const items = filas.filter((x) => (x.pieza === 'otra' ? x.nombre.trim() : true)).map((x) => (x.pieza === 'tienda' ? itemDeTienda(x.st, x.talle) : x.pieza === 'otra'
         ? { tipo: 'manual', nombre: x.nombre.trim(), cantidad: 1, detalle: [] }
         : { tipo: 'manual', nombre: NOMBRE_PZ[x.pieza], cantidad: 1, detalle: x.armado ? x.armado.detalle : [], ...(x.armado ? { armado: { p: x.pieza, st: x.armado.st, desde_panel: hoy() } } : {}) }));
       if (!items.length) { aviso('Agregá qué pidió.', true); return; }
-      if (filas.some((x) => x.pieza !== 'otra' && !x.armado) && !confirm('Hay piezas sin armar en 3D. ¿Guardás igual? Las podés armar después, desde el pedido.')) return;
+      if (filas.some((x) => !['otra', 'tienda'].includes(x.pieza) && !x.armado) && !confirm('Hay piezas sin armar en 3D. ¿Guardás igual? Las podés armar después, desde el pedido.')) return;
       try {
         const [r] = await api('pedidos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
           nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim(), ...(f.email.value.trim() ? { email: f.email.value.trim().toLowerCase() } : {}), origen: f.origen.value, pago: f.pago.value,
-          items, total_min: precio, total_max: precio, precio_final: precio, estado: 'en_produccion',
+          items, total_min: precio, total_max: precio, precio_final: precio, estado: filas.every((x) => x.st && unicaDe(x.st)) ? 'listo' : 'en_produccion',   // si son todas piezas únicas ya están hechas
           entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
           ...(f.hecho.value && f.hecho.value !== hoy() ? { creado: f.hecho.value + 'T12:00:00-03:00' } : {}),
         }) });
-        pedidos.unshift(completar(r)); const ex = r.items.some((i) => i.armado) ? await descontar(r) : ''; pintar(); abrir(r.id); aviso('Pedido cargado: ' + codigo(r.id) + '.' + ex);
+        pedidos.unshift(completar(r)); let ex = r.items.some((i) => i.armado) ? await descontar(r) : '';
+        // las únicas quedan reservadas y salen de la web, igual que si las pidieran ahí (al entregar pasan a vendidas)
+        const unicas = filas.filter((x) => x.st && unicaDe(x.st)).map((x) => x.st), libres = [];
+        for (const u of unicas) {
+          const ok = await api(`stock?id=eq.${encodeURIComponent(u.id)}&estado=eq.disponible`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ estado: 'reservada', pedido_id: r.id }) }).catch(() => null);
+          if (ok && ok.length) Object.assign(stock.find((y) => y.id === u.id) || {}, ok[0]); else libres.push(u.name);
+        }
+        if (unicas.length > libres.length) ex += ' Lo de la tienda quedó reservado y ya no se ve en la web.';
+        if (libres.length) ex += ` Ojo: no se pudo reservar ${libres.join(' y ')}; revisalo en Tienda.`;
+        pintar(); abrir(r.id); aviso('Pedido cargado: ' + codigo(r.id) + '.' + ex);
       } catch (e) { aviso(errorDe(e), true); }
     });
   }
