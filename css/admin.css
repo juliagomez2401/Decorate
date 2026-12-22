@@ -1286,3 +1286,13 @@ button.pn-ticket__foto { display: block; width: 100%; padding: 0; cursor: zoom-i
 .pn-avisos span.es-cero { color: var(--alerta, #8a3b26); font-weight: 600; }
 .pn-avisos small { grid-column: 1 / -1; font-size: 12.5px; color: var(--suave); }
 .pn-avisos button:hover b { text-decoration: underline; }
+/* cueros y retazos sin foto: la tarjeta es solo el texto */
+.pn-mf--sinfoto { grid-template-rows: 1fr; }
+.pn-mf--sinfoto .pn-mf__alerta { position: static; justify-self: start; }
+/* ordenar cueros por color o tipo */
+.pn-mt-orden { display: flex; justify-content: flex-end; margin: -6px 0 14px; }
+.pn-mt-orden label { display: flex; flex-direction: row; white-space: nowrap; align-items: center; gap: 8px; font-size: 13.5px; color: var(--suave); }
+.pn-mt-orden select { min-height: 36px; padding: 4px 10px; font-size: 14px; }
+.pn-mfs__t { margin: 26px 0 12px; font-size: 19px; font-weight: 400; display: flex; align-items: baseline; gap: 8px; }
+.pn-mfs__t:first-of-type { margin-top: 4px; }
+.pn-mfs__t small { font-size: 13px; color: var(--suave); }

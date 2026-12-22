@@ -1805,6 +1805,15 @@
   let hebWeb = null;   // hebilla → ¿se ofrece en «Armá el tuyo»?
   const hebDeMat = (m) => (m.grupo === 'hebilla' && hebWeb && m.id.startsWith('hebilla-') && m.id.slice(8) in hebWeb ? m.id.slice(8) : null);
   let cuFiltro = '';
+  // ordenar los cueros por nombre, color o tipo (se adivina por el nombre)
+  let cuOrden = 'nombre'; try { cuOrden = localStorage.getItem('decorate-panel-cu-orden') || 'nombre'; } catch (e) { /* sin almacenamiento */ }
+  const sinTilde = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const COLORES = [['Estampados', /cebra|vaca|leopardo|jaguar|tigre|bambi|print|serpiente|animal|cheetah/], ['Plateado y dorado', /platead|dorad|bronce|\boro\b|plata/], ['Gris', /peltre|rata|gris/],
+    ['Negro', /negro/], ['Blanco y crema', /blanco|crema|beige|hueso/], ['Rosa y fucsia', /rosa|fucsia|fuxia|coral/], ['Rojo y bordó', /rojo|bordo/], ['Violeta', /violeta|lila/],
+    ['Azul y celeste', /azul|celeste/], ['Verde y turquesa', /verde|turquesa|petroleo|oliva|lima/], ['Marrón', /marron|chocolate|suela|tabaco|camel|habano/]];
+  const TIPOS = [['Croco', /croco|lagarto|serpiente|reptil/], ['Con pelo', /cebra|vaca|leopardo|jaguar|tigre|bambi|print|pelo|cheetah/], ['Gamuza', /gamuza/],
+    ['Metalizado', /metaliz|platead|dorad|peltre|bronce|brillo/], ['Común', /./]];
+  const claseDe = (L, c) => { const t = sinTilde(c.id + ' ' + c.nombre); const x = L.find(([, re]) => re.test(t)); return x ? x[0] : 'Otros'; };
   const poco = (x) => x.cantidad != null && x.minimo != null && Number(x.cantidad) <= Number(x.minimo);
 
   function listaAvisos() {
@@ -1831,9 +1840,10 @@
     const foto = cu ? `<span class="pn-mf__img pn-mf__img--cuero" style="background-image:url(img/panel/cuero-${esc(m.id)}.jpg), url(img/cuero-${esc(m.id)}.jpg)"></span>`
       : `<span class="pn-mf__img">${fotoDe(m.id) ? `<img src="${fotoDe(m.id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
     const hw = cu ? null : hebDeMat(m), fuera = cu ? m.en_web === false : hw != null && !hebWeb[hw];
-    return `<article class="pn-mf${poco(m) ? ' es-poco' : ''}${fuera ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${cu ? (m._ret ? 'retazos' : 'cueros') : 'materiales'}">
-      <button type="button" class="pn-mf__foto" data-ficha="${esc(k)}" aria-label="Abrir la ficha de ${esc(m.nombre)}">${foto}${poco(m) ? `<span class="pn-mf__alerta">${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</span>` : ''}</button>
-      <div class="pn-mf__cuerpo">
+    const alerta = poco(m) ? `<span class="pn-mf__alerta">${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</span>` : '';
+    return `<article class="pn-mf${cu ? ' pn-mf--sinfoto' : ''}${poco(m) ? ' es-poco' : ''}${fuera ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${cu ? (m._ret ? 'retazos' : 'cueros') : 'materiales'}">
+      ${cu ? '' : `<button type="button" class="pn-mf__foto" data-ficha="${esc(k)}" aria-label="Abrir la ficha de ${esc(m.nombre)}">${foto}${alerta}</button>`}
+      <div class="pn-mf__cuerpo">${cu ? alerta : ''}
         <h3 class="pn-mf__n"><button type="button" data-ficha="${esc(k)}">${esc(m.nombre)}</button></h3>
         ${cu && !falta13 && !m._ret ? `<p class="pn-hay__tags"><i class="${m.compra ? 'es-' + m.compra : 'es-sin'}">${COMPRA[m.compra] || 'Sin clasificar'}</i></p>` : ''}
         <dl class="pn-mf__datos">
@@ -1869,8 +1879,16 @@
     $('[data-hay]').innerHTML = (falta ? '<p class="pn-falta"><b>Falta correr en Supabase el SQL del paso 12</b> (12-finanzas-y-taller.sql) para anotar cuánto hay.</p>' : '')
       + `<div class="pn-tabs pn-tabs--mt" role="tablist" aria-label="Tipo de material">${tabs}</div>`
       + (rollo && !falta13 ? `<div class="pn-tabs pn-tabs--cu" role="tablist" aria-label="Mostrar">${[['', 'Todos', rl.length], ['sin', 'Sin clasificar', cuCuenta('sin')], ['fuera', 'Fuera de la web', cuCuenta('fuera')]].map(([v, l, c]) => `<button type="button" role="tab" aria-selected="${cuFiltro === v}" data-cu-filtro="${v}">${l}<small>${c}</small></button>`).join('')}</div>` : '')
-      + `<p class="pn-caja__sub pn-hay__ayuda">${mtGrupo === 'retazo' ? 'Los retazos van en gramos (se pesan). ' : rollo ? 'El cuero en rollo va en m². ' : ''}Anotá cuánto hay y con cuánto querés que te avise: se guarda solo. Tocá la foto o el nombre para ver la ficha completa.</p>`
-      + `<div class="pn-mfs">${xs.length ? xs.map((m, i) => tarjetaMat(m, cu, i)).join('') : '<p class="pn-ayuda">Ninguno acá todavía.</p>'}</div>`;
+      + `<p class="pn-caja__sub pn-hay__ayuda">${mtGrupo === 'retazo' ? 'Los retazos van en gramos (se pesan). ' : rollo ? 'El cuero en rollo va en m². ' : ''}Anotá cuánto hay y con cuánto querés que te avise: se guarda solo. Tocá el nombre para ver la ficha completa.</p>`
+      + (cu && xs.length ? `<div class="pn-mt-orden"><label>Ordenar por <select data-cu-orden>${[['nombre', 'Nombre'], ['color', 'Color'], ['tipo', 'Tipo']].map(([v, n]) => `<option value="${v}" ${cuOrden === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>` : '')
+      + (() => {
+        if (!xs.length) return '<div class="pn-mfs"><p class="pn-ayuda">Ninguno acá todavía.</p></div>';
+        const ord = [...xs].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+        if (!cu || cuOrden === 'nombre') return `<div class="pn-mfs">${ord.map((m, i) => tarjetaMat(m, cu, i)).join('')}</div>`;
+        const L = cuOrden === 'color' ? COLORES : TIPOS, nombres = [...L.map((x) => x[0]), 'Otros'];
+        let i = 0;
+        return nombres.map((g) => { const ys = ord.filter((m) => claseDe(L, m) === g); return ys.length ? `<h3 class="pn-mfs__t">${esc(g)} <small>${ys.length}</small></h3><div class="pn-mfs">${ys.map((m) => tarjetaMat(m, cu, i++)).join('')}</div>` : ''; }).join('');
+      })();
   }
 
   // avisos: lo que quedó por debajo de «Avisar con»; se abre aparte, desde el botón de arriba
@@ -1896,6 +1914,7 @@
     catch (err) { aviso(errorDe(err), true); }
   });
   $('[data-hay]').addEventListener('change', async (e) => {
+    if (e.target.matches('[data-cu-orden]')) { cuOrden = e.target.value; try { localStorage.setItem('decorate-panel-cu-orden', cuOrden); } catch (err) { /* sin almacenamiento */ } pintarMat(); return; }
     const cw = e.target.closest('[data-cu-web]');
     if (cw) {
       const c = cueros.find((x) => x.id === cw.dataset.cuWeb), si = cw.checked;
@@ -2235,7 +2254,7 @@
     abrirHoja(`
       <p class="pn-hoja__cod">${esRetazo(k) ? 'Retazos' : cu ? 'Cuero en rollo' : catNombreMat(x.grupo)}</p>
       <h2 id="hoja-t">${esc(x.nombre)}</h2>
-      ${cu ? `<div class="pn-ficha__foto" style="background-image:url(img/panel/cuero-${esc(x.id)}.jpg), url(img/cuero-${esc(x.id)}.jpg)"></div>` : fotoDe(x.id) ? `<div class="pn-ficha__foto pn-ficha__foto--obj"><img src="${fotoDe(x.id)}" alt="" onerror="this.parentNode.remove()"></div>` : ''}
+      ${cu ? '' : fotoDe(x.id) ? `<div class="pn-ficha__foto pn-ficha__foto--obj"><img src="${fotoDe(x.id)}" alt="" onerror="this.parentNode.remove()"></div>` : ''}
       <div class="pn-ficha__cifras">
         <div><b>${x.cantidad != null ? cant(x.cantidad) + ' ' + u : '—'}</b><span>Hay</span></div>
         <div><b>${um ? cant(um) + ' ' + u : '—'}</b><span>Se usa por mes</span></div>
