@@ -926,7 +926,7 @@
   const sinNada = (c) => (c.cantidad != null || c.gramos != null) && !(Number(c.cantidad) > 0) && !(Number(c.gramos) > 0);
   // "cuero:cebra" = el cuero por su nombre: cuesta lo que su grupo (retazo, intermedio…)
   const mat = (id) => {
-    if (String(id).startsWith('cuero:')) { const c = cueros.find((x) => 'cuero:' + x.id === id); const g = c && c.grupo && materiales.find((m) => m.id === c.grupo); return g ? { ...g, id, nombre: c.nombre } : null; }
+    if (String(id).startsWith('cuero:')) { const c = cueros.find((x) => 'cuero:' + x.id === id); if (!c) return null; const g = grupoCuero(c); return g ? { grupo: 'cuero', unidad: 'm²', ...g, id, nombre: c.nombre } : null; }
     return materiales.find((m) => m.id === id);
   };
   const costoDe = (p) => (p.materiales || []).reduce((s, x) => s + (mat(x.m) ? Number(mat(x.m).costo) * Number(x.c) : 0), 0) + (p.costo_extra || 0);
@@ -1819,7 +1819,7 @@
   let mtGrupo = 'cuero';
   const MT_GRUPOS = [['cuero', 'Cuero en rollo'], ['retazo', 'Retazos'], ['hebilla', 'Hebillas'], ['herraje', 'Herrajes'], ['dije', 'Dijes'], ['otro', 'Otros']];
   const COMPRA = { metro: 'Por metro', retazo: 'Solo retazos' };
-  const grupoCuero = (c) => (c._ret ? materiales.find((m) => m.id === 'cuero-retazo') : c.grupo && materiales.find((m) => m.id === c.grupo)) || null;
+  const grupoCuero = (c) => (c._ret ? materiales.find((m) => m.id === 'cuero-retazo') : c.costo != null ? { id: 'propio', nombre: 'Precio propio', costo: Number(c.costo) } : c.grupo && materiales.find((m) => m.id === c.grupo)) || null;
   const nombreGrupo = (m) => m.nombre.replace(/^Cuero /i, '').replace(/[()]/g, '').replace(/^./, (l) => l.toUpperCase());
   const deGrupo = (g) => (g === 'cuero' ? cueros.filter(enRollo) : g === 'retazo' ? cueros.filter(enRetazo).map(retazoDe) : materiales.filter((m) => m.grupo === g));
   const unidadMat = (m, cu) => (cu ? (m._ret ? 'g' : 'm²') : m.unidad === 'unidad' ? 'u.' : m.unidad);
@@ -1837,7 +1837,7 @@
         <h3 class="pn-mf__n"><button type="button" data-ficha="${esc(k)}">${esc(m.nombre)}</button></h3>
         ${cu && !falta13 && !m._ret ? `<p class="pn-hay__tags"><i class="${m.compra ? 'es-' + m.compra : 'es-sin'}">${COMPRA[m.compra] || 'Sin clasificar'}</i></p>` : ''}
         <dl class="pn-mf__datos">
-          <div><dt>Cuesta</dt><dd>${g && m._ret ? `${money(Math.round(Number(g.costo) * 1000 / G_M2))} <small>/ kg · todos los retazos igual</small>` : g ? `${money(Number(g.costo))} <small>/ ${porUnidad(m, cu)}${cu ? ' · ' + esc(nombreGrupo(g)) : ''}</small>` : '<span class="pn-sin">Sin grupo de precio</span>'}</dd></div>
+          <div><dt>Cuesta</dt><dd>${g && m._ret ? `${money(Math.round(Number(g.costo) * 1000 / G_M2))} <small>/ kg · todos los retazos igual</small>` : g ? `${money(Number(g.costo))} <small>/ ${porUnidad(m, cu)}${cu && g.id !== 'propio' ? ' · ' + esc(nombreGrupo(g)) : ''}</small>` : '<span class="pn-sin">Sin precio: ponelo en la ficha</span>'}</dd></div>
           ${m.proveedor ? `<div><dt>Se compra en</dt><dd>${esc(m.proveedor)}</dd></div>` : ''}
         </dl>
         ${info.length ? `<p class="pn-mf__info">${info.map(esc).join('. ')}.</p>` : ''}
@@ -2231,7 +2231,7 @@
   function abrirFicha(k) {
     const x = cosaDe(k); if (!x) return;
     const cu = esCuero(k), u = unidadDe(k), ms = movs.filter((m) => m.item === k);
-    const um = usoMes(k), grupos = materiales.filter((m) => m.grupo === 'cuero');
+    const um = usoMes(k);
     abrirHoja(`
       <p class="pn-hoja__cod">${esRetazo(k) ? 'Retazos' : cu ? 'Cuero en rollo' : catNombreMat(x.grupo)}</p>
       <h2 id="hoja-t">${esc(x.nombre)}</h2>
@@ -2251,7 +2251,7 @@
           <div class="pn-campos" style="margin-top:14px">
             <label class="pn-check pn-ancho"><input type="checkbox" name="en_web" ${x.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label>
             <label>Dónde se compra <input name="proveedor" maxlength="80" value="${esc(x.proveedor || '')}" placeholder="Ej.: Casa Greco"></label>
-            <label>Grupo de precio <select name="grupo"><option value="">Sin definir</option>${grupos.map((m) => `<option value="${esc(m.id)}" ${m.id === x.grupo ? 'selected' : ''}>${esc(m.nombre)} · ${money(m.costo)}/m²</option>`).join('')}</select></label>
+            ${x._ret ? '' : `<label>Precio por m² ($) <input name="costo" type="number" min="0" step="any" inputmode="decimal" value="${x.costo ?? ''}" placeholder="${(() => { const g = x.grupo && materiales.find((m) => m.id === x.grupo); return g ? 'Si no, ' + Number(g.costo) + ' (' + esc(nombreGrupo(g)) + ')' : 'Ej.: 1500'; })()}"></label>`}
             <label class="pn-ancho">Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: en Greco lo tienen solo en negro y suela"></label>
           </div>
         </div>` : `<div class="pn-bloque">
@@ -2285,12 +2285,13 @@
       f.addEventListener('change', (e) => { if (e.target.name === 'compra') f.en_web.checked = e.target.value !== 'retazo'; });
       f.addEventListener('submit', async (ev) => {
         ev.preventDefault();
-        const datos = { compra: f.compra.value || null, en_web: f.en_web.checked, proveedor: f.proveedor.value.trim() || null, grupo: f.grupo.value || null, nota: f.nota.value.trim() || null };
+        const datos = { compra: f.compra.value || null, en_web: f.en_web.checked, proveedor: f.proveedor.value.trim() || null, nota: f.nota.value.trim() || null };
+        if (f.costo) datos.costo = f.costo.value === '' ? null : Math.max(0, Number(f.costo.value)) || 0;
         try {
           await api(`cueros?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify(datos) });
           Object.assign(cueros.find((c) => c.id === x.id) || x, datos); Object.assign(x, datos); pintarMat(); abrirFicha(k);
-          aviso(`${x.nombre}: guardado.${x.en_web ? '' : ' Ya no aparece en «Armá el tuyo».'}`);
-        } catch (err) { aviso(errorDe(err), true); }
+          aviso(`${x.nombre}: guardado.${'costo' in datos ? ' Los costos se recalcularon.' : ''}${x.en_web ? '' : ' Ya no aparece en «Armá el tuyo».'}`);
+        } catch (err) { aviso(/costo|column|PGRST204/.test(String(err.message)) ? 'Falta correr en Supabase el SQL del paso 32.' : errorDe(err), true); }
       });
     } else {
       f.addEventListener('submit', async (ev) => {
