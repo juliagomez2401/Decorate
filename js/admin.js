@@ -1131,7 +1131,7 @@
   const marcar = (fila) => { fila.classList.remove('guardado'); void fila.offsetWidth; fila.classList.add('guardado'); };
 
   // foto de una hebilla o un dije a partir de su id (hebilla:flor-bronce, hebilla-flor-bronce, dije-ala…)
-  const fotoDe = (id) => { const m = String(id).match(/^(hebilla|dije)[:-](.+)$/); return m ? `img/${m[1]}-${m[2]}.png` : ''; };
+  const fotoDe = (id) => { const m = String(id).match(/^(hebilla|dije)[:-](.+)$/); return m ? `img/${m[1]}-${m[2]}.png?v=9` : ''; };
   const imgDe = (id) => { const f = fotoDe(id); return f ? `<span class="pn-mini"><img src="${f}" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>` : ''; };
 
   // pestañas de Precios: cada una con sus fichas, como Materiales
@@ -1857,6 +1857,7 @@
           <label><span>Hay</span><span class="pn-mf__in"><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${esc(u)}</small></span></label>
           <label><span>Avisar con</span><span class="pn-mf__in"><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${esc(u)}</small></span></label>
         </div>
+        ${(cu || ['hebilla', 'dije'].includes(m.grupo)) && m.cantidad != null && Number(m.cantidad) <= 0 && (cu ? m.en_web !== false : hw == null || hebWeb[hw]) ? '<p class="pn-mf__sinst">Sin stock: no se ve en la web hasta que haya más.</p>' : ''}
         ${hw != null ? `<label class="pn-check pn-mf__web"><input type="checkbox" data-heb-web="${esc(hw)}" ${hebWeb[hw] ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label>` : ''}
       </div>
     </article>`;

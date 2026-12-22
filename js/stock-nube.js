@@ -72,6 +72,21 @@
     })
     .catch(function () { /* sin el paso 13 todavía: se ofrecen todos */ });
 
+  // lo que está en 0 en el panel no se ofrece (paso 29): cueros, hebillas y dijes. Vuelve solo cuando se carga más
+  var agotados = traer('rpc/agotados')
+    .then(function (rows) { return (rows || []).map(function (r) { return typeof r === 'string' ? r : r.agotados; }); })
+    .catch(function () { return []; });
+  var sinStock = Promise.all([agotados, precios, cueros]).then(function (r) {
+    var D = window.DT, ids = r[0];
+    if (!D || !ids.length) return;
+    var en = function (id) { return ids.indexOf(id) >= 0; };
+    if (Array.isArray(D.cueros)) { var q = D.cueros.filter(function (c) { return !en('cuero:' + c.id); }); if (q.length) D.cueros = q; }
+    (D.hebillas || []).forEach(function (h) { h.agotado = en('hebilla-' + h.id); });
+    if (D.hebillas && !D.hebillas.some(function (h) { return !h.oculta && !h.agotado; })) D.hebillas.forEach(function (h) { h.agotado = false; });
+    (D.dijes || []).forEach(function (d) { d.agotado = en('dije-' + d.id); });
+    if (D.dijes && !D.dijes.some(function (d) { return !d.agotado; })) D.dijes.forEach(function (d) { d.agotado = false; });
+  });
+
   // a lo sumo 3 segundos de espera; después sigue con la copia
-  window.DT_STOCK_LISTO = Promise.race([Promise.all([stock, precios, cueros]), new Promise(function (ok) { setTimeout(ok, 3000); })]);
+  window.DT_STOCK_LISTO = Promise.race([Promise.all([stock, precios, cueros, sinStock]), new Promise(function (ok) { setTimeout(ok, 3000); })]);
 })();
