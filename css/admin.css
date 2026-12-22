@@ -1275,3 +1275,14 @@ button.pn-ticket__foto { display: block; width: 100%; padding: 0; cursor: zoom-i
 .pn-np__tienda { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .pn-np__tienda .pn-elegir { width: 100%; min-width: 0; }
 .pn-np__tienda .pn-elegir span { min-width: 0; white-space: normal; }
+
+/* avisos de materiales */
+.pn-avisos__t { margin: 18px 0 6px; }
+.pn-avisos { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--linea); }
+.pn-avisos li { border-bottom: 1px solid var(--linea); }
+.pn-avisos button { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; padding: 10px 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.pn-avisos b { font-weight: 500; font-size: 14.5px; }
+.pn-avisos span { font-size: 14px; font-variant-numeric: tabular-nums; }
+.pn-avisos span.es-cero { color: var(--alerta, #8a3b26); font-weight: 600; }
+.pn-avisos small { grid-column: 1 / -1; font-size: 12.5px; color: var(--suave); }
+.pn-avisos button:hover b { text-decoration: underline; }

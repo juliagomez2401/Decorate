@@ -1796,9 +1796,6 @@
   /* =========================================================
      MATERIALES: cuánto hay en el taller, qué se está terminando y qué hace falta para los pedidos en curso
      ========================================================= */
-  const COMPRADO = 'decorate-panel-comprado';
-  let comprado = {};
-  try { comprado = JSON.parse(localStorage.getItem(COMPRADO) || '{}'); } catch (e) { comprado = {}; }
   const sinStock = () => materiales.length && !('cantidad' in materiales[0]);
   async function cargarMat() {
     await Promise.all([cargarStock(), cargarVentas(),
@@ -1810,29 +1807,11 @@
   let cuFiltro = '';
   const poco = (x) => x.cantidad != null && x.minimo != null && Number(x.cantidad) <= Number(x.minimo);
 
-  // lo que piden los pedidos que todavía no se terminaron
-  function necesita() {
-    const r = new Map(), suma = (k, nombre, unidad, p, c) => { const x = r.get(k) || { k, nombre, unidad, c: 0, ps: new Set() }; x.c += c; x.ps.add(codigo(p.id)); r.set(k, x); };
-    pedidos.filter((p) => ['nuevo', 'confirmado', 'en_produccion'].includes(p.estado)).forEach((p) => (p.items || []).forEach((i) => {
-      const n = i.cantidad || 1, st = (i.armado && i.armado.st) || {};
-      cuerosDe(i).forEach((c) => suma('cuero:' + c, nombreCuero(c), 'cuero', p, 0));
-      const h = hebillaDe(i); if (h) suma('hebilla-' + h, 'Hebilla ' + nombreHebilla(h).toLowerCase(), 'unidad', p, n);
-      if (st.dije && typeof st.dije === 'string') suma('dije-' + st.dije, 'Dije ' + lindo(st.dije).toLowerCase(), 'unidad', p, n);
-    }));
-    return [...r.values()];
-  }
-  function listaCompras() {
-    const L = [];
-    necesita().forEach((x) => {
-      const m = cosaDe(x.k);
-      const hay = m && m.cantidad != null ? Number(m.cantidad) : null, para = [...x.ps].join(', ');
-      if (x.unidad === 'cuero') { if (hay == null || hay <= 0 || poco(m)) L.push({ k: x.k, n: x.nombre, que: hay == null ? 'Fijate si queda' : hay <= 0 ? 'No queda' : `Queda poco (${hay.toLocaleString('es-UY')} m²)`, para }); }
-      else if (hay == null) L.push({ k: x.k, n: x.nombre, que: `Hace${x.c > 1 ? 'n' : ''} falta ${x.c}. Fijate cuántas hay`, para });
-      else if (hay < x.c) L.push({ k: x.k, n: x.nombre, que: `Comprar ${x.c - hay + (m.minimo ? Number(m.minimo) : 0)} (hay ${hay}, hacen falta ${x.c})`, para });
-    });
-    [...cueros.map((c) => ({ ...c, k: 'cuero:' + c.id, unidad: 'm²' })), ...cueros.map((c) => ({ ...retazoDe(c), k: 'retazo:' + c.id, nombre: 'Retazos de ' + c.nombre.toLowerCase(), unidad: 'g' })), ...materiales.filter((m) => m.grupo !== 'cuero').map((m) => ({ ...m, k: m.id }))]
-      .filter((m) => poco(m) && !L.some((x) => x.k === m.k))
-      .forEach((m) => L.push({ k: m.k, n: m.nombre, que: Number(m.cantidad) <= 0 ? 'Se terminó' : `Se está terminando: hay ${Number(m.cantidad)} ${m.unidad === 'unidad' ? 'u.' : m.unidad}`, para: '' }));
+  function listaAvisos() {
+    const L = [], va = (m, k, n, u, tipo) => { if (poco(m)) L.push({ k, n, tipo, hay: Number(m.cantidad), min: Number(m.minimo), u }); };
+    cueros.forEach((c) => va(c, 'cuero:' + c.id, c.nombre, 'm²', 'Cuero en rollo'));
+    cueros.forEach((c) => { const r = retazoDe(c); va(r, 'retazo:' + c.id, c.nombre, 'g', 'Retazos'); });
+    materiales.filter((m) => m.grupo !== 'cuero').forEach((m) => va(m, m.id, m.nombre, m.unidad === 'unidad' ? 'u.' : m.unidad, catNombreMat(m.grupo)));
     return L;
   }
 
@@ -1840,7 +1819,7 @@
   let mtGrupo = 'cuero';
   const MT_GRUPOS = [['cuero', 'Cuero en rollo'], ['retazo', 'Retazos'], ['hebilla', 'Hebillas'], ['herraje', 'Herrajes'], ['dije', 'Dijes'], ['otro', 'Otros']];
   const COMPRA = { metro: 'Por metro', retazo: 'Solo retazos' };
-  const grupoCuero = (c) => (c.grupo && materiales.find((m) => m.id === c.grupo)) || null;
+  const grupoCuero = (c) => (c._ret ? materiales.find((m) => m.id === 'cuero-retazo') : c.grupo && materiales.find((m) => m.id === c.grupo)) || null;
   const nombreGrupo = (m) => m.nombre.replace(/^Cuero /i, '').replace(/[()]/g, '').replace(/^./, (l) => l.toUpperCase());
   const deGrupo = (g) => (g === 'cuero' ? cueros.filter(enRollo) : g === 'retazo' ? cueros.filter(enRetazo).map(retazoDe) : materiales.filter((m) => m.grupo === g));
   const unidadMat = (m, cu) => (cu ? (m._ret ? 'g' : 'm²') : m.unidad === 'unidad' ? 'u.' : m.unidad);
@@ -1858,7 +1837,7 @@
         <h3 class="pn-mf__n"><button type="button" data-ficha="${esc(k)}">${esc(m.nombre)}</button></h3>
         ${cu && !falta13 && !m._ret ? `<p class="pn-hay__tags"><i class="${m.compra ? 'es-' + m.compra : 'es-sin'}">${COMPRA[m.compra] || 'Sin clasificar'}</i></p>` : ''}
         <dl class="pn-mf__datos">
-          <div><dt>Cuesta</dt><dd>${g ? `${money(Number(g.costo))} <small>/ ${porUnidad(m, cu)}${cu ? ' · ' + esc(nombreGrupo(g)) : ''}</small>` : '<span class="pn-sin">Sin grupo de precio</span>'}</dd></div>
+          <div><dt>Cuesta</dt><dd>${g && m._ret ? `${money(Math.round(Number(g.costo) * 1000 / G_M2))} <small>/ kg · todos los retazos igual</small>` : g ? `${money(Number(g.costo))} <small>/ ${porUnidad(m, cu)}${cu ? ' · ' + esc(nombreGrupo(g)) : ''}</small>` : '<span class="pn-sin">Sin grupo de precio</span>'}</dd></div>
           ${m.proveedor ? `<div><dt>Se compra en</dt><dd>${esc(m.proveedor)}</dd></div>` : ''}
         </dl>
         ${info.length ? `<p class="pn-mf__info">${info.map(esc).join('. ')}.</p>` : ''}
@@ -1874,10 +1853,10 @@
   }
 
   function pintarMat() {
-    const L = listaCompras(), pend = L.filter((x) => !comprado[x.k]).length;
-    $('[data-nav-comprar]').textContent = pend || '';
-    $('[data-compras-n]').textContent = pend || '';
-    if (!hoja.hidden && $('[data-compras-hoja]', cuerpo)) $('[data-compras-hoja]', cuerpo).innerHTML = htmlCompras();
+    const nAv = listaAvisos().length;
+    $('[data-nav-comprar]').textContent = nAv || '';
+    $('[data-compras-n]').textContent = nAv || '';
+    if (!hoja.hidden && $('[data-avisos-hoja]', cuerpo)) $('[data-avisos-hoja]', cuerpo).innerHTML = htmlAvisos();
 
     const falta = sinStock(), cu = mtGrupo === 'cuero' || mtGrupo === 'retazo', rollo = mtGrupo === 'cuero';
     const tabs = MT_GRUPOS.map(([g, n]) => {
@@ -1887,46 +1866,23 @@
     const rl = cueros.filter(enRollo), cuCuenta = (v) => rl.filter((c) => (v === 'sin' ? !c.compra : c.en_web === false)).length;
     if (!['', 'sin', 'fuera'].includes(cuFiltro)) cuFiltro = '';
     const xs = deGrupo(mtGrupo).filter((c) => !rollo || !cuFiltro || (cuFiltro === 'sin' ? !c.compra : c.en_web === false));
-    const gruposCu = materiales.filter((m) => m.grupo === 'cuero'), sinGrupo = cueros.filter((c) => !c.grupo).length;
-    const preciosCu = rollo && gruposCu.length ? `<div class="pn-mt-precios">
-        <div class="pn-mt-precios__t"><h2>Precio del cuero por m²</h2><p>Cada cuero cuesta lo que su grupo. El grupo se elige en la ficha de cada cuero.${sinGrupo ? ` <span class="pn-sin">${sinGrupo} sin grupo.</span>` : ''}</p></div>
-        <div class="pn-mt-precios__l">${gruposCu.map((m) => `<label class="pn-mt-precio" data-grupo-costo="${esc(m.id)}"><span>${esc(nombreGrupo(m))}</span>
-          <span class="pn-monto">$ <input name="costo" type="number" step="any" min="0" inputmode="decimal" value="${Number(m.costo)}" aria-label="Precio por m² de ${esc(nombreGrupo(m))}"></span>
-          <small>${cueros.filter((c) => c.grupo === m.id).length} cueros</small></label>`).join('')}</div></div>` : '';
     $('[data-hay]').innerHTML = (falta ? '<p class="pn-falta"><b>Falta correr en Supabase el SQL del paso 12</b> (12-finanzas-y-taller.sql) para anotar cuánto hay.</p>' : '')
       + `<div class="pn-tabs pn-tabs--mt" role="tablist" aria-label="Tipo de material">${tabs}</div>`
-      + preciosCu
       + (rollo && !falta13 ? `<div class="pn-tabs pn-tabs--cu" role="tablist" aria-label="Mostrar">${[['', 'Todos', rl.length], ['sin', 'Sin clasificar', cuCuenta('sin')], ['fuera', 'Fuera de la web', cuCuenta('fuera')]].map(([v, l, c]) => `<button type="button" role="tab" aria-selected="${cuFiltro === v}" data-cu-filtro="${v}">${l}<small>${c}</small></button>`).join('')}</div>` : '')
       + `<p class="pn-caja__sub pn-hay__ayuda">${mtGrupo === 'retazo' ? 'Los retazos van en gramos (se pesan). ' : rollo ? 'El cuero en rollo va en m². ' : ''}Anotá cuánto hay y con cuánto querés que te avise: se guarda solo. Tocá la foto o el nombre para ver la ficha completa.</p>`
       + `<div class="pn-mfs">${xs.length ? xs.map((m, i) => tarjetaMat(m, cu, i)).join('') : '<p class="pn-ayuda">Ninguno acá todavía.</p>'}</div>`;
   }
 
-  // la lista de compras: se abre aparte, desde el botón de arriba
-  function htmlCompras() {
-    const L = listaCompras(), hechos = L.filter((x) => comprado[x.k]).length;
-    const tres = pedidos.filter((p) => p.estado !== 'cancelado' && String(p.creado) >= new Date(Date.now() - 90 * 864e5).toISOString()).flatMap((p) => p.items || []);
-    const topC = contarPor(tres, (i) => cuerosDe(i).map((c) => ({ k: c, n: nombreCuero(c) }))).slice(0, 4);
-    const topH = contarPor(tres, (i) => (hebillaDe(i) ? { k: hebillaDe(i), n: nombreHebilla(hebillaDe(i)) } : null)).slice(0, 4);
-    return `<p class="pn-caja__sub">Lo que piden los pedidos en curso y lo que se está terminando. Tildá lo que ya compraste.${L.length ? ` <b>${hechos} de ${L.length}</b>.` : ''}</p>
-      ${L.length ? `<ul class="pn-compras__l">${L.map((x) => `<li><label class="pn-compra${comprado[x.k] ? ' es-hecho' : ''}"><input type="checkbox" data-comprado="${esc(x.k)}" ${comprado[x.k] ? 'checked' : ''}><span><b>${esc(x.n)}</b><small>${esc(x.que)}${x.para ? ' · para ' + esc(x.para) : ''}</small></span></label></li>`).join('')}</ul>
-        ${hechos ? '<button class="pn-link" type="button" data-compras-limpiar>Desmarcar todo</button>' : ''}`
-        : '<p class="pn-vacio pn-vacio--chico">No hace falta comprar nada por ahora.</p>'}
-      ${topC.length || topH.length ? `<div class="pn-compras__top"><h3 class="pn-bloque__t">Lo más pedido en los últimos 3 meses</h3>
-        ${topC.length ? `<p><b>Cueros:</b> ${topC.map((x) => `${esc(x.n)} (${x.c})`).join(', ')}</p>` : ''}${topH.length ? `<p><b>Hebillas:</b> ${topH.map((x) => `${esc(x.n)} (${x.c})`).join(', ')}</p>` : ''}</div>` : ''}`;
+  // avisos: lo que quedó por debajo de «Avisar con»; se abre aparte, desde el botón de arriba
+  function htmlAvisos() {
+    const L = listaAvisos(), tipos = [...new Set(L.map((x) => x.tipo))];
+    if (!L.length) return '<p class="pn-vacio pn-vacio--chico">No hay avisos. Cuando algo quede por debajo de «Avisar con», aparece acá.</p>';
+    return `<p class="pn-caja__sub">Lo que quedó por debajo de lo que pusiste en «Avisar con». Tocá uno para ver su ficha.</p>`
+      + tipos.map((t) => `<h3 class="pn-bloque__t pn-avisos__t">${esc(t)}</h3><ul class="pn-avisos">${L.filter((x) => x.tipo === t).map((x) => `<li><button type="button" data-ficha-av="${esc(x.k)}"><b>${esc(x.n)}</b><span class="${x.hay <= 0 ? 'es-cero' : ''}">${x.hay <= 0 ? 'No queda' : `Hay ${cant(x.hay)} ${esc(x.u)}`}</span><small>Avisa con ${cant(x.min)} ${esc(x.u)}</small></button></li>`).join('')}</ul>`).join('');
   }
-  function guardarComprado() { try { localStorage.setItem(COMPRADO, JSON.stringify(comprado)); } catch (err) { /* sin almacenamiento */ } pintarMat(); }
   $('[data-compras-abrir]').addEventListener('click', () => {
-    abrirHoja(`<p class="pn-hoja__cod">Materiales</p><h2 id="hoja-t">Lista de compras</h2><div data-compras-hoja>${htmlCompras()}</div>
-      <div class="pn-pie"><button class="pn-btn" type="button" data-compras-copiar>Copiar la lista</button></div>`);
-    cuerpo.onchange = (e) => { const c = e.target.closest('[data-comprado]'); if (!c) return; if (c.checked) comprado[c.dataset.comprado] = 1; else delete comprado[c.dataset.comprado]; guardarComprado(); };
-    cuerpo.onclick = (e) => {
-      if (e.target.closest('[data-compras-limpiar]')) { comprado = {}; guardarComprado(); return; }
-      if (!e.target.closest('[data-compras-copiar]')) return;
-      const L = listaCompras().filter((x) => !comprado[x.k]);
-      if (!L.length) { aviso('La lista está vacía.'); return; }
-      const t = 'Para comprar:\n' + L.map((x) => `- ${x.n}: ${x.que}${x.para ? ' (' + x.para + ')' : ''}`).join('\n');
-      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => aviso('Lista copiada: pegala en WhatsApp o en tus notas.'), () => prompt('Copiá la lista:', t));
-    };
+    abrirHoja(`<p class="pn-hoja__cod">Materiales</p><h2 id="hoja-t">Avisos</h2><div data-avisos-hoja>${htmlAvisos()}</div>`);
+    cuerpo.onclick = (e) => { const b = e.target.closest('[data-ficha-av]'); if (b) abrirFicha(b.dataset.fichaAv); };
   });
   $('[data-vista="materiales"]').addEventListener('click', (e) => {
     const t = e.target.closest('[data-mt-grupo]'); if (t) { mtGrupo = t.dataset.mtGrupo; pintarMat(); return; }
@@ -2284,7 +2240,7 @@
         <div><b>${x.cantidad != null ? cant(x.cantidad) + ' ' + u : '—'}</b><span>Hay</span></div>
         <div><b>${um ? cant(um) + ' ' + u : '—'}</b><span>Se usa por mes</span></div>
         <div><b>${x.minimo != null ? cant(x.minimo) + ' ' + u : '—'}</b><span>Avisa con</span></div>
-        <div><b>${(cu ? grupoCuero(x) : x) ? money(Number((cu ? grupoCuero(x) : x).costo)) : '—'}</b><span>Cuesta ${cu ? 'el m²' : x.unidad === 'unidad' ? 'cada una' : 'el ' + esc(x.unidad)}</span></div>
+        <div><b>${(cu ? grupoCuero(x) : x) ? money(Math.round(Number((cu ? grupoCuero(x) : x).costo) * (x._ret ? 1000 / G_M2 : 1))) : '—'}</b><span>Cuesta ${x._ret ? 'el kg' : cu ? 'el m²' : x.unidad === 'unidad' ? 'cada una' : 'el ' + esc(x.unidad)}</span></div>
       </div>
       ${cu && alcanza(x) ? `<p class="pn-ficha__alc">${esc(alcanza(x))}.${dura(x, k) ? ' ' + esc(dura(x, k)) + '.' : ''}</p>` : dura(x, k) ? `<p class="pn-ficha__alc">${esc(dura(x, k))}.</p>` : ''}
       <form data-form-ficha>
