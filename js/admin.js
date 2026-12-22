@@ -1805,14 +1805,40 @@
   let hebWeb = null;   // hebilla → ¿se ofrece en «Armá el tuyo»?
   const hebDeMat = (m) => (m.grupo === 'hebilla' && hebWeb && m.id.startsWith('hebilla-') && m.id.slice(8) in hebWeb ? m.id.slice(8) : null);
   let cuFiltro = '';
-  // ordenar los cueros por nombre, color o tipo (se adivina por el nombre)
-  let cuOrden = 'nombre'; try { cuOrden = localStorage.getItem('decorate-panel-cu-orden') || 'nombre'; } catch (e) { /* sin almacenamiento */ }
+  // filtrar los cueros por color y por tipo, varios a la vez (se adivinan por el nombre)
+  const cuSel = { color: new Set(), tipo: new Set(), q: '' };
   const sinTilde = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const COLORES = [['Estampados', /cebra|vaca|leopardo|jaguar|tigre|bambi|print|serpiente|animal|cheetah/], ['Plateado y dorado', /platead|dorad|bronce|\boro\b|plata/], ['Gris', /peltre|rata|gris/],
     ['Negro', /negro/], ['Blanco y crema', /blanco|crema|beige|hueso/], ['Rosa y fucsia', /rosa|fucsia|fuxia|coral/], ['Rojo y bordó', /rojo|bordo/], ['Violeta', /violeta|lila/],
     ['Azul y celeste', /azul|celeste/], ['Verde y turquesa', /verde|turquesa|petroleo|oliva|lima/], ['Marrón', /marron|chocolate|suela|tabaco|camel|habano/]];
   const TIPOS = [['Croco', /croco|lagarto|serpiente|reptil/], ['Con pelo', /cebra|vaca|leopardo|jaguar|tigre|bambi|print|pelo|cheetah/], ['Gamuza', /gamuza/],
-    ['Metalizado', /metaliz|platead|dorad|peltre|bronce|brillo/], ['Común', /./]];
+    ['Charol', /charol/], ['Metalizado', /metaliz|platead|dorad|peltre|bronce|brillo/], ['Común', /./]];
+  const TONO = { 'Negro': '#1c1410', 'Marrón': '#6e4429', 'Blanco y crema': '#efe5cf', 'Rojo y bordó': '#86242c', 'Rosa y fucsia': '#c24a7c', 'Azul y celeste': '#36598f',
+    'Verde y turquesa': '#2f6f62', 'Violeta': '#6f5590', 'Gris': '#8b857d', 'Plateado y dorado': 'linear-gradient(135deg, #e4e2dd 0 45%, #b8955a 55% 100%)',
+    'Estampados': 'repeating-linear-gradient(135deg, #1c1410 0 3px, #efe5cf 3px 6px)', 'Otros': '#c9bfb2' };
+  const pasaCu = (m) => (!cuSel.color.size || cuSel.color.has(claseDe(COLORES, m))) && (!cuSel.tipo.size || cuSel.tipo.has(claseDe(TIPOS, m)))
+    && (!cuSel.q || sinTilde(m.nombre).includes(sinTilde(cuSel.q)));
+  let cuBase = [];
+  function pintarCuLista() {
+    const caja = $('[data-cu-lista]'); if (!caja) return;
+    const ys = cuBase.filter(pasaCu).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    caja.innerHTML = ys.length ? `<div class="pn-mfs pn-mfs--cu">${ys.map((m, i) => tarjetaMat(m, true, i)).join('')}</div>`
+      : '<p class="pn-vacio pn-vacio--chico">Ningún cuero con esos filtros.</p>';
+    const n = $('[data-cu-n]'); if (n) n.textContent = ys.length === cuBase.length ? `${ys.length} cueros` : `${ys.length} de ${cuBase.length}`;
+  }
+  function filtroCu(xs) {
+    const chips = (dim, L) => L.map(([g]) => g).concat('Otros').map((g) => {
+      const n = xs.filter((m) => claseDe(L, m) === g).length; if (!n) return '';
+      return `<button type="button" class="pn-chip${cuSel[dim].has(g) ? ' es-sel' : ''}" data-cu-chip="${dim}" data-v="${esc(g)}" aria-pressed="${cuSel[dim].has(g)}">${dim === 'color' ? `<i style="background:${TONO[g]}"></i>` : ''}${esc(g)}<small>${n}</small></button>`;
+    }).join('');
+    const hay = cuSel.color.size || cuSel.tipo.size || cuSel.q;
+    return `<div class="pn-cufil">
+      <div class="pn-cufil__top"><label class="pn-cufil__q"><input type="search" data-cu-q value="${esc(cuSel.q)}" placeholder="Buscar por nombre" aria-label="Buscar cuero por nombre"></label>
+        <span class="pn-cufil__n" data-cu-n></span>${hay ? '<button type="button" class="pn-link" data-cu-limpiar>Sacar filtros</button>' : ''}</div>
+      <div class="pn-cufil__fila"><span class="pn-cufil__t">Color</span><div class="pn-cufil__chips">${chips('color', COLORES)}</div></div>
+      <div class="pn-cufil__fila"><span class="pn-cufil__t">Tipo</span><div class="pn-cufil__chips">${chips('tipo', TIPOS)}</div></div>
+    </div>`;
+  }
   const claseDe = (L, c) => { const t = sinTilde(c.id + ' ' + c.nombre); const x = L.find(([, re]) => re.test(t)); return x ? x[0] : 'Otros'; };
   const poco = (x) => x.cantidad != null && x.minimo != null && Number(x.cantidad) <= Number(x.minimo);
 
@@ -1834,7 +1860,29 @@
   const unidadMat = (m, cu) => (cu ? (m._ret ? 'g' : 'm²') : m.unidad === 'unidad' ? 'u.' : m.unidad);
   const porUnidad = (m, cu) => (cu ? 'm²' : m.unidad === 'unidad' ? 'unidad' : m.unidad);
 
+  function tarjetaCu(m, i) {
+    const k = (m._ret ? 'retazo:' : 'cuero:') + m.id, falta = sinStock(), u = m._ret ? 'g' : 'm²', g = grupoCuero(m), col = claseDe(COLORES, m), tipo = claseDe(TIPOS, m);
+    const info = [alcanza(m), dura(m, k)].filter(Boolean), sin = sinNada(cueros.find((c) => c.id === m.id) || m) && m.en_web !== false;
+    const precio = g && m._ret ? `${money(Math.round(Number(g.costo) * 1000 / G_M2))}<small> / kg</small>` : g ? `${money(Number(g.costo))}<small> / m²</small>` : '<span class="pn-sin">Sin precio</span>';
+    return `<article class="pn-cu${poco(m) ? ' es-poco' : ''}${m.en_web === false ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${m._ret ? 'retazos' : 'cueros'}">
+      <header class="pn-cu__cab">
+        <i class="pn-cu__tono" style="background:${TONO[col]}" title="${esc(col)}"></i>
+        <div class="pn-cu__t"><h3 class="pn-cu__n"><button type="button" data-ficha="${esc(k)}">${esc(m.nombre)}</button></h3>
+          <p class="pn-cu__tipo">${esc(tipo)} · ${esc(col)}${!m._ret && !falta13 && m.compra ? ' · ' + esc(COMPRA[m.compra]) : ''}</p></div>
+        <span class="pn-cu__precio">${precio}</span>
+      </header>
+      ${poco(m) ? `<p class="pn-cu__alerta">${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</p>` : ''}
+      <div class="pn-cu__campos">
+        <label><span>Hay</span><span class="pn-cu__in"><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${u}</small></span></label>
+        <label><span>Avisar con</span><span class="pn-cu__in"><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${u}</small></span></label>
+      </div>
+      ${info.length ? `<p class="pn-cu__info">${info.map(esc).join('. ')}.</p>` : ''}
+      ${sin ? '<p class="pn-cu__sinst">Sin stock: no se ve en la web hasta que haya más.</p>' : ''}
+      <label class="pn-cu__web"><input type="checkbox" data-cu-web="${esc(m.id)}" ${m.en_web !== false ? 'checked' : ''}><span>En «Armá el tuyo»</span></label>
+    </article>`;
+  }
   function tarjetaMat(m, cu, i) {
+    if (cu) return tarjetaCu(m, i);
     const k = cu ? (m._ret ? 'retazo:' : 'cuero:') + m.id : m.id, falta = sinStock(), u = unidadMat(m, cu), g = cu ? grupoCuero(m) : m;
     const info = (cu ? [alcanza(m), dura(m, k)] : [dura(m, k)]).filter(Boolean);
     const foto = cu ? `<span class="pn-mf__img pn-mf__img--cuero" style="background-image:url(img/panel/cuero-${esc(m.id)}.jpg), url(img/cuero-${esc(m.id)}.jpg)"></span>`
@@ -1880,15 +1928,10 @@
       + `<div class="pn-tabs pn-tabs--mt" role="tablist" aria-label="Tipo de material">${tabs}</div>`
       + (rollo && !falta13 ? `<div class="pn-tabs pn-tabs--cu" role="tablist" aria-label="Mostrar">${[['', 'Todos', rl.length], ['sin', 'Sin clasificar', cuCuenta('sin')], ['fuera', 'Fuera de la web', cuCuenta('fuera')]].map(([v, l, c]) => `<button type="button" role="tab" aria-selected="${cuFiltro === v}" data-cu-filtro="${v}">${l}<small>${c}</small></button>`).join('')}</div>` : '')
       + `<p class="pn-caja__sub pn-hay__ayuda">${mtGrupo === 'retazo' ? 'Los retazos van en gramos (se pesan). ' : rollo ? 'El cuero en rollo va en m². ' : ''}Anotá cuánto hay y con cuánto querés que te avise: se guarda solo. Tocá el nombre para ver la ficha completa.</p>`
-      + (cu && xs.length ? `<div class="pn-mt-orden"><label>Ordenar por <select data-cu-orden>${[['nombre', 'Nombre'], ['color', 'Color'], ['tipo', 'Tipo']].map(([v, n]) => `<option value="${v}" ${cuOrden === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>` : '')
-      + (() => {
-        if (!xs.length) return '<div class="pn-mfs"><p class="pn-ayuda">Ninguno acá todavía.</p></div>';
-        const ord = [...xs].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-        if (!cu || cuOrden === 'nombre') return `<div class="pn-mfs">${ord.map((m, i) => tarjetaMat(m, cu, i)).join('')}</div>`;
-        const L = cuOrden === 'color' ? COLORES : TIPOS, nombres = [...L.map((x) => x[0]), 'Otros'];
-        let i = 0;
-        return nombres.map((g) => { const ys = ord.filter((m) => claseDe(L, m) === g); return ys.length ? `<h3 class="pn-mfs__t">${esc(g)} <small>${ys.length}</small></h3><div class="pn-mfs">${ys.map((m) => tarjetaMat(m, cu, i++)).join('')}</div>` : ''; }).join('');
-      })();
+      + (!xs.length ? '<div class="pn-mfs"><p class="pn-ayuda">Ninguno acá todavía.</p></div>'
+        : cu ? filtroCu(xs) + '<div data-cu-lista></div>'
+        : `<div class="pn-mfs">${[...xs].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((m, i) => tarjetaMat(m, cu, i)).join('')}</div>`);
+    cuBase = cu ? xs : []; if (cu) pintarCuLista();
   }
 
   // avisos: lo que quedó por debajo de «Avisar con»; se abre aparte, desde el botón de arriba
@@ -1904,6 +1947,9 @@
   });
   $('[data-vista="materiales"]').addEventListener('click', (e) => {
     const t = e.target.closest('[data-mt-grupo]'); if (t) { mtGrupo = t.dataset.mtGrupo; pintarMat(); return; }
+    const ch = e.target.closest('[data-cu-chip]');
+    if (ch) { const S = cuSel[ch.dataset.cuChip], v = ch.dataset.v; if (S.has(v)) S.delete(v); else S.add(v); pintarMat(); return; }
+    if (e.target.closest('[data-cu-limpiar]')) { cuSel.color.clear(); cuSel.tipo.clear(); cuSel.q = ''; pintarMat(); return; }
     const fi = e.target.closest('[data-cu-filtro]'); if (fi) { cuFiltro = fi.dataset.cuFiltro; pintarMat(); return; }
     const b = e.target.closest('[data-ficha]'); if (b && !falta13) abrirFicha(b.dataset.ficha);
   });
@@ -1913,8 +1959,8 @@
     try { await api(`consumo?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify({ [i.name]: v }) }); x[i.name] = v; const fi = i.closest('.pn-mf'); if (fi && i.name === 'm2') { fi.classList.toggle('es-poco', !(v > 0)); const al = $('.pn-mf__alerta', fi); if (v > 0 && al) al.remove(); } marcar(fi || i); aviso(`${x.nombre}: guardado.`); }
     catch (err) { aviso(errorDe(err), true); }
   });
+  $('[data-hay]').addEventListener('input', (e) => { if (e.target.matches('[data-cu-q]')) { cuSel.q = e.target.value.trim(); pintarCuLista(); } });
   $('[data-hay]').addEventListener('change', async (e) => {
-    if (e.target.matches('[data-cu-orden]')) { cuOrden = e.target.value; try { localStorage.setItem('decorate-panel-cu-orden', cuOrden); } catch (err) { /* sin almacenamiento */ } pintarMat(); return; }
     const cw = e.target.closest('[data-cu-web]');
     if (cw) {
       const c = cueros.find((x) => x.id === cw.dataset.cuWeb), si = cw.checked;
