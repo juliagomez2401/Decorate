@@ -175,7 +175,7 @@
     const D = window.DT; if (!D || i.tipo === 'stock' || i.tipo === 'manual' || !/faja|cinto/.test(plano(i.nombre))) return null;
     const cu = {}; (D.cueros || []).forEach((c) => { cu[plano(c.name)] = c.id; });
     if (nombresVt) Object.keys(nombresVt).forEach((k) => { if (k.startsWith('cuero:')) cu[plano(nombresVt[k])] = k.slice(6); });
-    const por = (lista, txt) => (lista || []).find((x) => plano(x.name) === txt);
+    const por = (lista, txt) => (lista || []).find((x) => plano(x.name) === txt || (x.antes && plano(x.antes) === txt));
     const st = {};
     (i.detalle || []).forEach((l) => {
       const s = plano(l); let m;
@@ -1791,7 +1791,13 @@
   let comprado = {};
   try { comprado = JSON.parse(localStorage.getItem(COMPRADO) || '{}'); } catch (e) { comprado = {}; }
   const sinStock = () => materiales.length && !('cantidad' in materiales[0]);
-  async function cargarMat() { await Promise.all([cargarStock(), cargarVentas()]); await cargarTaller(true); }
+  async function cargarMat() {
+    await Promise.all([cargarStock(), cargarVentas(),
+      api('precios?select=id,en_web&grupo=eq.hebilla').then((rs) => { hebWeb = {}; rs.forEach((x) => { hebWeb[x.id.slice(8)] = x.en_web !== false; }); }).catch(() => { hebWeb = null; })]);   // sin el paso 27: sin casilla
+    await cargarTaller(true);
+  }
+  let hebWeb = null;   // hebilla → ¿se ofrece en «Armá el tuyo»?
+  const hebDeMat = (m) => (m.grupo === 'hebilla' && hebWeb && m.id.startsWith('hebilla-') && m.id.slice(8) in hebWeb ? m.id.slice(8) : null);
   let cuFiltro = '';
   const poco = (x) => x.cantidad != null && x.minimo != null && Number(x.cantidad) <= Number(x.minimo);
 
@@ -1836,7 +1842,8 @@
     const info = (cu ? [alcanza(m), dura(m, k)] : [dura(m, k)]).filter(Boolean);
     const foto = cu ? `<span class="pn-mf__img pn-mf__img--cuero" style="background-image:url(img/panel/cuero-${esc(m.id)}.jpg), url(img/cuero-${esc(m.id)}.jpg)"></span>`
       : `<span class="pn-mf__img">${fotoDe(m.id) ? `<img src="${fotoDe(m.id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
-    return `<article class="pn-mf${poco(m) ? ' es-poco' : ''}${m.en_web === false ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${cu ? 'cueros' : 'materiales'}">
+    const hw = cu ? null : hebDeMat(m), fuera = cu ? m.en_web === false : hw != null && !hebWeb[hw];
+    return `<article class="pn-mf${poco(m) ? ' es-poco' : ''}${fuera ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${cu ? 'cueros' : 'materiales'}">
       <button type="button" class="pn-mf__foto" data-ficha="${esc(k)}" aria-label="Abrir la ficha de ${esc(m.nombre)}">${foto}${poco(m) ? `<span class="pn-mf__alerta">${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</span>` : ''}</button>
       <div class="pn-mf__cuerpo">
         <h3 class="pn-mf__n"><button type="button" data-ficha="${esc(k)}">${esc(m.nombre)}</button></h3>
@@ -1850,6 +1857,7 @@
           <label><span>Hay</span><span class="pn-mf__in"><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${esc(u)}</small></span></label>
           <label><span>Avisar con</span><span class="pn-mf__in"><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${esc(u)}</small></span></label>
         </div>
+        ${hw != null ? `<label class="pn-check pn-mf__web"><input type="checkbox" data-heb-web="${esc(hw)}" ${hebWeb[hw] ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label>` : ''}
       </div>
     </article>`;
   }
@@ -1920,6 +1928,16 @@
     catch (err) { aviso(errorDe(err), true); }
   });
   $('[data-hay]').addEventListener('change', async (e) => {
+    const hw = e.target.closest('[data-heb-web]');
+    if (hw) {
+      const id = hw.dataset.hebWeb, si = hw.checked, nom = (materiales.find((x) => x.id === 'hebilla-' + id) || {}).nombre || 'La hebilla';
+      try {
+        await api(`precios?id=eq.${encodeURIComponent('hebilla:' + id)}`, { method: 'PATCH', body: JSON.stringify({ en_web: si }) });
+        hebWeb[id] = si; hw.closest('.pn-mf').classList.toggle('es-fuera', !si);
+        aviso(`${nom}: ${si ? 'ya se puede elegir en «Armá el tuyo»' : 'ya no aparece en «Armá el tuyo»'}.`);
+      } catch (err) { hw.checked = !si; aviso(errorDe(err), true); }
+      return;
+    }
     const gc = e.target.closest('[data-grupo-costo]');
     if (gc) {
       const m = materiales.find((x) => x.id === gc.dataset.grupoCosto), v = e.target.value;

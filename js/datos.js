@@ -90,20 +90,28 @@ window.DT = {
     { id: 'lagarto-plateado', name: 'Lagarto plateado', familia: 'croco-metal' },
     { id: 'serpiente', name: 'Serpiente', familia: 'reptil' },
   ],
-  // Hebillas disponibles. tipo: marco (+$50) o rellena (+$150), según la lista de precios.
+  // Hebillas del taller, con el nombre que les da Julia. tipo: marco (+$50) o rellena (+$150), según la lista de precios.
+  // oculta: no se ofrece en «Armá el tuyo» (los pedidos viejos se siguen viendo bien). Lo decide la casilla de cada hebilla en el panel
+  // (Materiales > Hebillas); esto es solo lo que se usa si Supabase no responde. antes: el nombre que tenía (lo dicen los pedidos viejos)
   hebillas: [
-    { id: 'oval-bronce', name: 'Ovalada bronce', tipo: 'marco', forma: 'oval', metal: 'bronce', color: '#7e6a51', price: 50 },
-    { id: 'redonda-bronce', name: 'Redonda bronce', tipo: 'marco', forma: 'redonda', metal: 'bronce', color: '#7e7559', price: 50 },
-    { id: 'rectangular-dorada', name: 'Rectangular dorada', tipo: 'marco', forma: 'rect', metal: 'oro', color: '#a7794a', price: 50 },
-    { id: 'doble-plateada', name: 'Doble púa plateada', tipo: 'marco', forma: 'rect', metal: 'plata', color: '#978c85', price: 50 },
-    { id: 'redonda-plateada-ancha', name: 'Redonda plateada ancha', tipo: 'marco', forma: 'redonda', metal: 'plata', color: '#979293', price: 50 },
-    { id: 'redonda-plateada-fina', name: 'Redonda plateada fina', tipo: 'marco', forma: 'redonda', metal: 'plata', color: '#978f8a', price: 50 },
-    { id: 'oval-labrada', name: 'Ovalada labrada plateada', tipo: 'marco', forma: 'oval', metal: 'plata', color: '#978e8a', price: 50 },
-    { id: 'flor-bronce', name: 'Flor bronce', tipo: 'rellena', forma: 'flor', metal: 'bronce', color: '#7e6a50', price: 150 },
-    { id: 'rosa-bronce', name: 'Rosa bronce', tipo: 'rellena', forma: 'flor', metal: 'bronce', color: '#7e6e57', price: 150 },
-    { id: 'cuadrada-remaches', name: 'Cuadrada con remaches', tipo: 'rellena', forma: 'cuadrada', metal: 'bronce', color: '#7e6349', price: 150 },
-    { id: 'redonda-guarda', name: 'Redonda con guarda', tipo: 'rellena', forma: 'redonda', metal: 'bronce', color: '#7e664f', price: 150 },
-    { id: 'oval-repujada', name: 'Ovalada repujada', tipo: 'rellena', forma: 'oval', metal: 'bronce', color: '#7e6e5f', price: 150 },
+    { id: 'oval-bronce', name: 'Óvalo', tipo: 'marco', forma: 'oval', metal: 'bronce', color: '#7e6a51', price: 50, antes: 'Ovalada bronce' },
+    { id: 'redonda-bronce', name: 'Círculo dorado', tipo: 'marco', forma: 'redonda', metal: 'bronce', color: '#7e7559', price: 50, antes: 'Redonda bronce' },
+    { id: 'cuadrada-dorada', name: 'Cuadrada dorada', tipo: 'marco', forma: 'rect', metal: 'oro', color: '#9a8a5c', price: 50, oculta: true },
+    { id: 'cuadrada-plateada', name: 'Cuadrada plateada', tipo: 'marco', forma: 'rect', metal: 'plata', color: '#979293', price: 50, oculta: true },
+    { id: 'doble-plateada', name: 'Rectángulo', tipo: 'marco', forma: 'rect', metal: 'plata', color: '#978c85', price: 50, antes: 'Doble púa plateada' },
+    { id: 'redonda-plateada-ancha', name: 'Círculo grande', tipo: 'marco', forma: 'redonda', metal: 'plata', color: '#979293', price: 50, antes: 'Redonda plateada ancha' },
+    { id: 'redonda-plateada-fina', name: 'Círculo plateado', tipo: 'marco', forma: 'redonda', metal: 'plata', color: '#978f8a', price: 50, antes: 'Redonda plateada fina' },
+    { id: 'oval-labrada', name: 'Óvalo floreado', tipo: 'marco', forma: 'oval', metal: 'plata', color: '#978e8a', price: 50, antes: 'Ovalada labrada plateada' },
+    { id: 'flor-bronce', name: 'Flor', tipo: 'rellena', forma: 'flor', metal: 'bronce', color: '#7e6a50', price: 150, antes: 'Flor bronce' },
+    { id: 'redonda-guarda', name: 'Sol', tipo: 'rellena', forma: 'redonda', metal: 'bronce', color: '#7e664f', price: 150, antes: 'Redonda con guarda' },
+    { id: 'atardecer', name: 'Atardecer', tipo: 'rellena', forma: 'cuadrada', metal: 'plata', color: '#4f4f4a', price: 150, oculta: true },
+    { id: 'cuadrada-remaches', name: 'Cuadrada rellena', tipo: 'rellena', forma: 'cuadrada', metal: 'bronce', color: '#7e6349', price: 150, antes: 'Cuadrada con remaches' },
+    { id: 'oval-repujada', name: 'Óvalo relleno', tipo: 'rellena', forma: 'oval', metal: 'bronce', color: '#7e6e5f', price: 150, antes: 'Ovalada repujada' },
+    { id: 'ojo-azul', name: 'Ojo azul', tipo: 'rellena', forma: 'oval', metal: 'bronce', color: '#7a7258', price: 150, oculta: true },
+    { id: 'flor-celeste', name: 'Flor celeste', tipo: 'rellena', forma: 'oval', metal: 'bronce', color: '#6e6650', price: 150, oculta: true },
+    { id: 'flor-blanca', name: 'Flor blanca', tipo: 'rellena', forma: 'oval', metal: 'bronce', color: '#6e6650', price: 150, oculta: true },
+    { id: 'rosa-bronce', name: 'Rosa bronce', tipo: 'rellena', forma: 'flor', metal: 'bronce', color: '#7e6e57', price: 150, oculta: true },
+    { id: 'rectangular-dorada', name: 'Rectangular dorada', tipo: 'marco', forma: 'rect', metal: 'oro', color: '#a7794a', price: 50, oculta: true },
   ],
   // uniones entre cuero y cuero (solo si el cinto lleva dos cueros)
   uniones: [

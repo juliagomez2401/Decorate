@@ -27,7 +27,8 @@
     .catch(function () { /* sin conexión o sin tabla todavía: queda la copia */ });
 
   // precios del armador: cada fila dice a qué precio de js/datos.js reemplaza
-  var precios = traer('precios?select=id,precio,precio_max')
+  var precios = traer('precios?select=id,precio,precio_max,en_web')
+    .catch(function () { return traer('precios?select=id,precio,precio_max'); })   // sin el paso 27 todavía
     .then(function (rows) {
       var D = window.DT;
       if (!D || !Array.isArray(rows) || !rows.length) return;
@@ -35,7 +36,7 @@
       rows.forEach(function (r) {
         var k = r.id.split(':'), p = Number(r.precio), max = r.precio_max != null ? Number(r.precio_max) : null, o;
         if (k[0] === 'tipo' && (o = find(D.tipos, k[1]))) { o.min = p; o.max = max != null ? max : p; }
-        else if (k[0] === 'hebilla' && (o = find(D.hebillas, k[1]))) o.price = p;
+        else if (k[0] === 'hebilla' && (o = find(D.hebillas, k[1]))) { o.price = p; if (r.en_web != null) o.oculta = r.en_web === false; }   // la casilla del panel
         else if (k[0] === 'union' && (o = find(D.uniones, k[1]))) o.price = p;
         else if (k[0] === 'deco' && (o = find(D.deco, k[1]))) o.price = p;
         else if (k[0] === 'prod' && (o = find(D.productos, k[1]))) {
@@ -55,6 +56,7 @@
         if (pr.base) c.desde = pr.base;
         else if (pr.opciones && pr.opciones[0]) c.desde = Math.min.apply(null, pr.opciones[0].items.map(function (i) { return i.price; }));
       });
+      if (!D.hebillas.some(function (h) { return !h.oculta; })) D.hebillas.forEach(function (h) { h.oculta = false; });   // nunca sin hebillas
       window.DT_PRECIOS_EN_VIVO = true;
     })
     .catch(function () { /* quedan los de js/datos.js */ });
