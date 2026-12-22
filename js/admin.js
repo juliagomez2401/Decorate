@@ -1816,6 +1816,15 @@
   const TONO = { 'Negro': '#1c1410', 'Marrón': '#6e4429', 'Blanco y crema': '#efe5cf', 'Rojo y bordó': '#86242c', 'Rosa y fucsia': '#c24a7c', 'Azul y celeste': '#36598f',
     'Verde y turquesa': '#2f6f62', 'Violeta': '#6f5590', 'Gris': '#8b857d', 'Plateado y dorado': 'linear-gradient(135deg, #e4e2dd 0 45%, #b8955a 55% 100%)',
     'Estampados': 'repeating-linear-gradient(135deg, #1c1410 0 3px, #efe5cf 3px 6px)', 'Otros': '#c9bfb2' };
+  // el tono de cada cuero: sacado de su foto (o elegido a mano si no tiene una buena); los de pelo y estampados muestran la foto chiquita
+  const TONOS_CU = {"vaca":"#cab194","negro":"#2e2924","suela":"#9e6b4f","verde":"#457158","gamuza-verde":"#4f8f5e","bambi":"#68584e","bordo":"#6e2230","celeste":"#a9c4e8","rojo-brillo":"#b53e48","leopardo-claro":"#b89e80","coral":"#d0584c","rosa":"#da8a91","azul":"#3f5f86","negro-envejecido":"#2c241f","bordo-lavado":"#8e3a44","verde-petroleo":"#2f5a5e","verde-oliva":"#5f6a44","azul-charol":"#2c3566","bronce":"#9a7a52","fucsia-metalizado":"#b62896","croco-chocolate":"#5e4036","croco-suela":"#a27856","croco-rojo":"#cf2f36","croco-verde-metalizado":"#5e6a36","gamuza-azul":"#4250b8","tigre":"#a07054","blanco":"#efebe4","rojo":"#be272c","gamuza-turquesa":"#3f9aa0","gamuza-lila":"#8a6ba1","croco-verde":"#4d6d60","cebra":"#493e37","leopardo":"#9d7a58","jaguar":"#9d623a","rosado":"#d47b82","azul-marino":"#28324d","plateado":"#b4b2b5","dorado":"#d9a95a","lagarto-plateado":"#a9a9ab","croco-bordo":"#8e1a2c","serpiente":"#93806c","croco-crema":"#e3cdb2","croco-turquesa":"#3aa7b5","peltre-oscuro":"#6f6a63","croco-celeste":"#3fc6cf","marron-gastado":"#4a3a30","turquesa":"#1fb3b8","marron-oscuro":"#3e2a20","negro-brillante":"#1b1715","rosado-metalizado":"#c8318f","croco-fucsia":"#e83a6a","marron":"#6b4630","azul-oscuro-opaco":"#23304c","azul-oscuro":"#2b4f86","negro-charol-duro":"#141210","croco-peltre":"#8f8a86","negro-charol":"#16131a","croco-rosado":"#e8cdb8","croco-negro":"#1e1a1c","croco-crema-sintetico":"#e9e4dc","azul-gastado":"#2d4378","verde-lima":"#a5c23a","rojo-charol":"#c3172f","peltre":"#b9b2a6","verde-gastado":"#30443d","verde-oscuro":"#1f4a43","chocolate":"#6a3f26","gamuza-rata":"#7b675a"};
+  const PELO_CU = ['vaca', 'cebra', 'leopardo', 'leopardo-claro', 'jaguar', 'tigre', 'bambi', 'serpiente'];
+  const tonoCu = (m) => {
+    if (PELO_CU.includes(m.id)) return `background:#8a7766 url(img/cuero-${m.id}-sm.jpg) center / 220% no-repeat`;
+    if (m.id === 'print-bw') return `background:${TONO['Estampados']}`;
+    const t = TONOS_CU[m.id] || TONO[claseDe(COLORES, m)], brillo = /charol|metaliz|platead|dorad|peltre|bronce|brillo/.test(sinTilde(m.id + ' ' + m.nombre));
+    return `background:${brillo ? 'radial-gradient(circle at 32% 28%, rgba(255,255,255,.6), rgba(255,255,255,0) 46%), ' : ''}${t}`;
+  };
   const pasaCu = (m) => (!cuSel.color.size || cuSel.color.has(claseDe(COLORES, m))) && (!cuSel.tipo.size || cuSel.tipo.has(claseDe(TIPOS, m)))
     && (!cuSel.q || sinTilde(m.nombre).includes(sinTilde(cuSel.q)));
   let cuBase = [];
@@ -1826,19 +1835,27 @@
       : '<p class="pn-vacio pn-vacio--chico">Ningún cuero con esos filtros.</p>';
     const n = $('[data-cu-n]'); if (n) n.textContent = ys.length === cuBase.length ? `${ys.length} cueros` : `${ys.length} de ${cuBase.length}`;
   }
-  function filtroCu(xs) {
-    const chips = (dim, L) => L.map(([g]) => g).concat('Otros').map((g) => {
-      const n = xs.filter((m) => claseDe(L, m) === g).length; if (!n) return '';
-      return `<button type="button" class="pn-chip${cuSel[dim].has(g) ? ' es-sel' : ''}" data-cu-chip="${dim}" data-v="${esc(g)}" aria-pressed="${cuSel[dim].has(g)}">${dim === 'color' ? `<i style="background:${TONO[g]}"></i>` : ''}${esc(g)}<small>${n}</small></button>`;
-    }).join('');
-    const hay = cuSel.color.size || cuSel.tipo.size || cuSel.q;
-    return `<div class="pn-cufil">
-      <div class="pn-cufil__top"><label class="pn-cufil__q"><input type="search" data-cu-q value="${esc(cuSel.q)}" placeholder="Buscar por nombre" aria-label="Buscar cuero por nombre"></label>
-        <span class="pn-cufil__n" data-cu-n></span>${hay ? '<button type="button" class="pn-link" data-cu-limpiar>Sacar filtros</button>' : ''}</div>
-      <div class="pn-cufil__fila"><span class="pn-cufil__t">Color</span><div class="pn-cufil__chips">${chips('color', COLORES)}</div></div>
-      <div class="pn-cufil__fila"><span class="pn-cufil__t">Tipo</span><div class="pn-cufil__chips">${chips('tipo', TIPOS)}</div></div>
-    </div>`;
+  let cuAbierto = null;   // qué menú del filtro está abierto: 'color' o 'tipo'
+  function filtroCu() {
+    const xs = cuBase, n = (dim) => cuSel[dim].size;
+    const menu = (dim, L, titulo) => `<div class="pn-dd${cuAbierto === dim ? ' es-abierto' : ''}">
+        <button type="button" class="pn-dd__b${n(dim) ? ' es-activo' : ''}" data-cu-menu="${dim}" aria-expanded="${cuAbierto === dim}">${titulo}${n(dim) ? `<small>${n(dim)}</small>` : ''}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+        ${cuAbierto === dim ? `<div class="pn-dd__p" role="group" aria-label="${titulo}">${L.map(([g]) => g).concat('Otros').map((g) => {
+          const c = xs.filter((m) => claseDe(L, m) === g).length; if (!c) return '';
+          return `<button type="button" class="pn-dd__o${cuSel[dim].has(g) ? ' es-sel' : ''}" data-cu-chip="${dim}" data-v="${esc(g)}" aria-pressed="${cuSel[dim].has(g)}"><span class="pn-dd__check"></span>${dim === 'color' ? `<i style="background:${TONO[g]}"></i>` : ''}<span>${esc(g)}</span><small>${c}</small></button>`;
+        }).join('')}</div>` : ''}
+      </div>`;
+    const sel = [...[...cuSel.color].map((v) => ['color', v]), ...[...cuSel.tipo].map((v) => ['tipo', v])];
+    return `<div class="pn-cufil__barra">
+        <label class="pn-cufil__q"><input type="search" data-cu-q value="${esc(cuSel.q)}" placeholder="Buscar" aria-label="Buscar cuero por nombre"></label>
+        ${menu('color', COLORES, 'Color')}${menu('tipo', TIPOS, 'Tipo')}
+        <span class="pn-cufil__n" data-cu-n></span>
+      </div>
+      ${sel.length ? `<div class="pn-cufil__sel">${sel.map(([d, v]) => `<button type="button" class="pn-tag" data-cu-chip="${d}" data-v="${esc(v)}" aria-label="Sacar ${esc(v)}">${d === 'color' ? `<i style="background:${TONO[v]}"></i>` : ''}${esc(v)}<span aria-hidden="true">×</span></button>`).join('')}<button type="button" class="pn-link" data-cu-limpiar>Sacar filtros</button></div>` : ''}`;
   }
+  function pintarCuFil() { const c = $('[data-cu-fil]'); if (c) c.innerHTML = filtroCu(); pintarCuLista(); }
+  document.addEventListener('click', (e) => { if (cuAbierto && !e.target.closest('.pn-dd') && !e.target.closest('.pn-tag')) { cuAbierto = null; pintarCuFil(); } });
+
   const claseDe = (L, c) => { const t = sinTilde(c.id + ' ' + c.nombre); const x = L.find(([, re]) => re.test(t)); return x ? x[0] : 'Otros'; };
   const poco = (x) => x.cantidad != null && x.minimo != null && Number(x.cantidad) <= Number(x.minimo);
 
@@ -1866,7 +1883,7 @@
     const precio = g && m._ret ? `${money(Math.round(Number(g.costo) * 1000 / G_M2))}<small> / kg</small>` : g ? `${money(Number(g.costo))}<small> / m²</small>` : '<span class="pn-sin">Sin precio</span>';
     return `<article class="pn-cu${poco(m) ? ' es-poco' : ''}${m.en_web === false ? ' es-fuera' : ''}" style="--i:${i}" data-hay-fila="${esc(m.id)}" data-tabla="${m._ret ? 'retazos' : 'cueros'}">
       <header class="pn-cu__cab">
-        <i class="pn-cu__tono" style="background:${TONO[col]}" title="${esc(col)}"></i>
+        <i class="pn-cu__tono" style="${tonoCu(m)}" title="${esc(col)}"></i>
         <div class="pn-cu__t"><h3 class="pn-cu__n"><button type="button" data-ficha="${esc(k)}">${esc(m.nombre)}</button></h3>
           <p class="pn-cu__tipo">${esc(tipo)} · ${esc(col)}${!m._ret && !falta13 && m.compra ? ' · ' + esc(COMPRA[m.compra]) : ''}</p></div>
         <span class="pn-cu__precio">${precio}</span>
@@ -1929,9 +1946,9 @@
       + (rollo && !falta13 ? `<div class="pn-tabs pn-tabs--cu" role="tablist" aria-label="Mostrar">${[['', 'Todos', rl.length], ['sin', 'Sin clasificar', cuCuenta('sin')], ['fuera', 'Fuera de la web', cuCuenta('fuera')]].map(([v, l, c]) => `<button type="button" role="tab" aria-selected="${cuFiltro === v}" data-cu-filtro="${v}">${l}<small>${c}</small></button>`).join('')}</div>` : '')
       + `<p class="pn-caja__sub pn-hay__ayuda">${mtGrupo === 'retazo' ? 'Los retazos van en gramos (se pesan). ' : rollo ? 'El cuero en rollo va en m². ' : ''}Anotá cuánto hay y con cuánto querés que te avise: se guarda solo. Tocá el nombre para ver la ficha completa.</p>`
       + (!xs.length ? '<div class="pn-mfs"><p class="pn-ayuda">Ninguno acá todavía.</p></div>'
-        : cu ? filtroCu(xs) + '<div data-cu-lista></div>'
+        : cu ? '<div class="pn-cufil" data-cu-fil></div><div data-cu-lista></div>'
         : `<div class="pn-mfs">${[...xs].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((m, i) => tarjetaMat(m, cu, i)).join('')}</div>`);
-    cuBase = cu ? xs : []; if (cu) pintarCuLista();
+    cuBase = cu ? xs : []; if (cu) pintarCuFil();
   }
 
   // avisos: lo que quedó por debajo de «Avisar con»; se abre aparte, desde el botón de arriba
@@ -1948,8 +1965,9 @@
   $('[data-vista="materiales"]').addEventListener('click', (e) => {
     const t = e.target.closest('[data-mt-grupo]'); if (t) { mtGrupo = t.dataset.mtGrupo; pintarMat(); return; }
     const ch = e.target.closest('[data-cu-chip]');
-    if (ch) { const S = cuSel[ch.dataset.cuChip], v = ch.dataset.v; if (S.has(v)) S.delete(v); else S.add(v); pintarMat(); return; }
-    if (e.target.closest('[data-cu-limpiar]')) { cuSel.color.clear(); cuSel.tipo.clear(); cuSel.q = ''; pintarMat(); return; }
+    if (ch) { const S = cuSel[ch.dataset.cuChip], v = ch.dataset.v; if (S.has(v)) S.delete(v); else S.add(v); pintarCuFil(); return; }
+    const mn = e.target.closest('[data-cu-menu]'); if (mn) { cuAbierto = cuAbierto === mn.dataset.cuMenu ? null : mn.dataset.cuMenu; pintarCuFil(); return; }
+    if (e.target.closest('[data-cu-limpiar]')) { cuSel.color.clear(); cuSel.tipo.clear(); cuSel.q = ''; cuAbierto = null; pintarCuFil(); const q = $('[data-cu-q]'); if (q) q.value = ''; return; }
     const fi = e.target.closest('[data-cu-filtro]'); if (fi) { cuFiltro = fi.dataset.cuFiltro; pintarMat(); return; }
     const b = e.target.closest('[data-ficha]'); if (b && !falta13) abrirFicha(b.dataset.ficha);
   });
