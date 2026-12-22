@@ -2249,6 +2249,7 @@
           <div class="pn-seg" role="radiogroup">${[['', 'Sin clasificar'], ['metro', 'Por metro'], ['retazo', 'Solo retazos']].map(([v, n]) => `<label><input type="radio" name="compra" value="${v}" ${(x.compra || '') === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
           <p class="pn-ayuda">Los que se consiguen por metro van en «Armá el tuyo». Los retazos, para piezas únicas de la tienda.</p>
           <div class="pn-campos" style="margin-top:14px">
+            <label class="pn-ancho">Nombre <input name="nombre" maxlength="60" required value="${esc(x.nombre)}"></label>
             <label class="pn-check pn-ancho"><input type="checkbox" name="en_web" ${x.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label>
             <label>Dónde se compra <input name="proveedor" maxlength="80" value="${esc(x.proveedor || '')}" placeholder="Ej.: Casa Greco"></label>
             ${x._ret ? '' : `<label>Precio por m² ($) <input name="costo" type="number" min="0" step="any" inputmode="decimal" value="${x.costo ?? ''}" placeholder="${(() => { const g = x.grupo && materiales.find((m) => m.id === x.grupo); return g ? 'Si no, ' + Number(g.costo) + ' (' + esc(nombreGrupo(g)) + ')' : 'Ej.: 1500'; })()}"></label>`}
@@ -2285,12 +2286,13 @@
       f.addEventListener('change', (e) => { if (e.target.name === 'compra') f.en_web.checked = e.target.value !== 'retazo'; });
       f.addEventListener('submit', async (ev) => {
         ev.preventDefault();
-        const datos = { compra: f.compra.value || null, en_web: f.en_web.checked, proveedor: f.proveedor.value.trim() || null, nota: f.nota.value.trim() || null };
+        const datos = { nombre: f.nombre.value.trim() || x.nombre, compra: f.compra.value || null, en_web: f.en_web.checked, proveedor: f.proveedor.value.trim() || null, nota: f.nota.value.trim() || null };
         if (f.costo) datos.costo = f.costo.value === '' ? null : Math.max(0, Number(f.costo.value)) || 0;
+        const cambioCosto = 'costo' in datos && datos.costo !== (x.costo == null ? null : Number(x.costo));
         try {
           await api(`cueros?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify(datos) });
           Object.assign(cueros.find((c) => c.id === x.id) || x, datos); Object.assign(x, datos); pintarMat(); abrirFicha(k);
-          aviso(`${x.nombre}: guardado.${'costo' in datos ? ' Los costos se recalcularon.' : ''}${x.en_web ? '' : ' Ya no aparece en «Armá el tuyo».'}`);
+          aviso(`${x.nombre}: guardado.${cambioCosto ? ' Los costos se recalcularon.' : ''}${x.en_web ? '' : ' Ya no aparece en «Armá el tuyo».'}`);
         } catch (err) { aviso(/costo|column|PGRST204/.test(String(err.message)) ? 'Falta correr en Supabase el SQL del paso 32.' : errorDe(err), true); }
       });
     } else {
