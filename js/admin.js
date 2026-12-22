@@ -2278,9 +2278,17 @@
           ${ms.length ? `<ul class="pn-movs">${ms.slice(0, 60).map((m) => `<li><span class="pn-movs__t pn-movs__t--${m.tipo}">${TIPO_MOV[m.tipo]}</span><span>${fecha(m.fecha)}${m.pedido_id ? ` · <button class="pn-link" type="button" data-abrir-ped="${m.pedido_id}">${codigo(m.pedido_id)}</button>` : ''}${m.gasto_id ? ' · con su gasto' : ''}${m.nota ? ' · ' + esc(m.nota) : ''}</span><b class="${m.cantidad < 0 ? 'es-menos' : 'es-mas'}">${m.cantidad > 0 ? '+' : '−'}${cant(Math.abs(m.cantidad))} ${u}</b><button type="button" class="pn-mat__x" data-ficha-quitar="${m.id}" aria-label="Borrar movimiento">×</button></li>`).join('')}</ul>`
             : '<p class="pn-ayuda">Todavía no hay movimientos.</p>'}
         </div>
-        <div class="pn-pie"><button class="pn-btn" type="submit">Guardar la ficha</button></div>
+        <div class="pn-pie"><button class="pn-btn" type="submit">Guardar la ficha</button>${cu ? '<div class="pn-pie__links"><button class="pn-link pn-link--peligro" type="button" data-borrar-cuero>Borrar este cuero</button></div>' : ''}</div>
       </form>`);
     const f = $('[data-form-ficha]', cuerpo);
+    const bc = $('[data-borrar-cuero]', cuerpo);
+    if (bc) bc.addEventListener('click', async () => {
+      if (!confirm(`¿Borrar «${x.nombre}» del panel, con el rollo y los retazos? No se puede deshacer. Si solo no lo querés en la web, destildá «Se ofrece en Armá el tuyo». Los pedidos que lo llevan se siguen viendo bien.`)) return;
+      try {
+        await api(`cueros?id=eq.${encodeURIComponent(x.id)}`, { method: 'DELETE' });
+        cueros = cueros.filter((c) => c.id !== x.id); cerrarHoja(); pintarMat(); aviso(`${x.nombre}: borrado.`);
+      } catch (err) { aviso(errorDe(err), true); }
+    });
     if (cu) {
       // los retazos no van al armador: al elegir «Solo retazos» se apaga solo (se puede volver a prender)
       f.addEventListener('change', (e) => { if (e.target.name === 'compra') f.en_web.checked = e.target.value !== 'retazo'; });
