@@ -1877,6 +1877,8 @@
   const unidadMat = (m, cu) => (cu ? (m._ret ? 'g' : 'm²') : m.unidad === 'unidad' ? 'u.' : m.unidad);
   const porUnidad = (m, cu) => (cu ? 'm²' : m.unidad === 'unidad' ? 'unidad' : m.unidad);
 
+  // ¿la web tiene foto y textura de este cuero? (los de js/datos.js y los nuevos con foto)
+  const fotoWeb = (id) => !!(window.DT && ((DT.cueros || []).some((c) => c.id === id) || (DT.cuerosConFoto || []).includes(id)));
   function tarjetaCu(m, i) {
     const k = (m._ret ? 'retazo:' : 'cuero:') + m.id, falta = sinStock(), u = m._ret ? 'g' : 'm²', g = grupoCuero(m), col = claseDe(COLORES, m), tipo = claseDe(TIPOS, m);
     const info = [alcanza(m), dura(m, k)].filter(Boolean), sin = sinNada(cueros.find((c) => c.id === m.id) || m) && m.en_web !== false;
@@ -1895,7 +1897,8 @@
       </div>
       ${info.length ? `<p class="pn-cu__info">${info.map(esc).join('. ')}.</p>` : ''}
       ${sin ? '<p class="pn-cu__sinst">Sin stock: no se ve en la web hasta que haya más.</p>' : ''}
-      <label class="pn-cu__web"><input type="checkbox" data-cu-web="${esc(m.id)}" ${m.en_web !== false ? 'checked' : ''}><span>En «Armá el tuyo»</span></label>
+      ${fotoWeb(m.id) ? `<label class="pn-cu__web"><input type="checkbox" data-cu-web="${esc(m.id)}" ${m.en_web !== false ? 'checked' : ''}><span>En «Armá el tuyo»</span></label>`
+        : '<p class="pn-cu__web pn-cu__web--no">Falta la foto para «Armá el tuyo»</p>'}
     </article>`;
   }
   function tarjetaMat(m, cu, i) {
@@ -2333,7 +2336,8 @@
           <p class="pn-ayuda">Los que se consiguen por metro van en «Armá el tuyo». Los retazos, para piezas únicas de la tienda.</p>
           <div class="pn-campos" style="margin-top:14px">
             <label class="pn-ancho">Nombre <input name="nombre" maxlength="60" required value="${esc(x.nombre)}"></label>
-            <label class="pn-check pn-ancho"><input type="checkbox" name="en_web" ${x.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label>
+            ${fotoWeb(x.id) ? `<div class="pn-ancho pn-ficha__web"><img src="img/cuero-${esc(x.id)}-sm.jpg" alt="" onerror="this.remove()"><div><label class="pn-check"><input type="checkbox" name="en_web" ${x.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label><small>Así se ve en la web. Si no es este cuero, avisá antes de tildarlo.</small></div></div>`
+              : '<div class="pn-ancho pn-ficha__web pn-ficha__web--no"><input type="checkbox" name="en_web" hidden><p>No se puede ofrecer en «Armá el tuyo»: <b>falta la foto</b> de este cuero.</p></div>'}
             <label>Dónde se compra <input name="proveedor" maxlength="80" value="${esc(x.proveedor || '')}" placeholder="Ej.: Casa Greco"></label>
             ${x._ret ? '' : `<label>Precio por m² ($) <input name="costo" type="number" min="0" step="any" inputmode="decimal" value="${x.costo ?? ''}" placeholder="${(() => { const g = x.grupo && materiales.find((m) => m.id === x.grupo); return g ? 'Si no, ' + Number(g.costo) + ' (' + esc(nombreGrupo(g)) + ')' : 'Ej.: 1500'; })()}"></label>`}
             <label class="pn-ancho">Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: en Greco lo tienen solo en negro y suela"></label>
@@ -2374,7 +2378,7 @@
     });
     if (cu) {
       // los retazos no van al armador: al elegir «Solo retazos» se apaga solo (se puede volver a prender)
-      f.addEventListener('change', (e) => { if (e.target.name === 'compra') f.en_web.checked = e.target.value !== 'retazo'; });
+      f.addEventListener('change', (e) => { if (e.target.name === 'compra' && !f.en_web.hidden) f.en_web.checked = e.target.value !== 'retazo'; });
       f.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const datos = { nombre: f.nombre.value.trim() || x.nombre, compra: f.compra.value || null, en_web: f.en_web.checked, proveedor: f.proveedor.value.trim() || null, nota: f.nota.value.trim() || null };

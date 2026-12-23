@@ -62,10 +62,23 @@
     .catch(function () { /* quedan los de js/datos.js */ });
 
   // cueros que no se ofrecen en «Armá el tuyo»: los que se apagan desde el panel (en Materiales) y los que se borraron de ahí
-  var cueros = traer('cueros?select=id,en_web')
+  // también se suman los cueros nuevos que se tildan en el panel (si ya tienen foto) y se usa el nombre que tienen ahí (paso 33)
+  var familiaDe = function (t) {
+    t = String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return /serpiente/.test(t) ? 'reptil' : /croco|lagarto/.test(t) ? 'croco' : /cebra|vaca|leopardo|jaguar|tigre|bambi|print|pelo/.test(t) ? 'pelo' : /gamuza/.test(t) ? 'gamuza'
+      : /charol/.test(t) ? 'charol' : /metaliz|platead|dorad|peltre|bronce|brillo/.test(t) ? 'metal' : /gastad|lavad|envejecid/.test(t) ? 'lavado' : 'liso';
+  };
+  var cueros = traer('cueros?select=id,en_web,nombre')
+    .catch(function () { return traer('cueros?select=id,en_web'); })
     .then(function (rows) {
       var D = window.DT;
       if (!D || !Array.isArray(rows) || !rows.length || !Array.isArray(D.cueros)) return;
+      var con = D.cuerosConFoto || [];
+      rows.forEach(function (r) {
+        var c = D.cueros.filter(function (x) { return x.id === r.id; })[0];
+        if (c) { if (r.nombre) c.name = r.nombre; }
+        else if (r.en_web !== false && r.nombre && con.indexOf(r.id) >= 0) D.cueros.push({ id: r.id, name: r.nombre, familia: familiaDe(r.id + ' ' + r.nombre) });
+      });
       var si = {}; rows.forEach(function (r) { si[r.id] = r.en_web !== false; });
       var quedan = D.cueros.filter(function (c) { return si[c.id] === true || (rows.length < 10 && !(c.id in si)); });
       if (quedan.length) D.cueros = quedan;   // nunca se deja el armador sin cueros
