@@ -46,7 +46,7 @@ window.DT = {
   ],
   // Cueros disponibles (fotos de la dueña, nov. 2026). familia: cómo se ve en el 3D.
   // cueros que no están en la lista de abajo pero ya tienen foto y textura: aparecen en «Armá el tuyo» si se tildan en el panel (js/stock-nube.js)
-  cuerosConFoto: ['azul-gastado', 'azul-oscuro', 'azul-oscuro-opaco', 'chocolate', 'croco-celeste', 'croco-crema-sintetico', 'croco-fucsia', 'croco-negro', 'croco-peltre', 'croco-rosado', 'croco-verde-sintetico', 'gamuza-rata', 'marron-gastado', 'negro-charol', 'negro-charol-duro', 'peltre', 'peltre-oscuro', 'print-bw', 'rojo-charol', 'rosado-metalizado', 'turquesa', 'verde-gastado', 'verde-oscuro'],
+  cuerosConFoto: ['marron', 'marron-oscuro', 'negro-brillante', 'verde-lima', 'azul-gastado', 'azul-oscuro', 'azul-oscuro-opaco', 'chocolate', 'croco-celeste', 'croco-crema-sintetico', 'croco-fucsia', 'croco-negro', 'croco-peltre', 'croco-rosado', 'croco-verde-sintetico', 'gamuza-rata', 'marron-gastado', 'negro-charol', 'negro-charol-duro', 'peltre', 'peltre-oscuro', 'print-bw', 'rojo-charol', 'rosado-metalizado', 'turquesa', 'verde-gastado', 'verde-oscuro'],
   cueros: [
     { id: 'cebra', name: 'Cebra', familia: 'pelo' },
     { id: 'leopardo', name: 'Leopardo', familia: 'pelo' },
