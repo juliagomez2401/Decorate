@@ -974,11 +974,14 @@
   // ---- ficha de una pieza (o una nueva)
   function opcionesMat(sel) {
     const porNombre = cueros.length ? `<optgroup label="Cuero, por nombre">${cueros.map((c) => { const m = mat('cuero:' + c.id); return `<option value="cuero:${esc(c.id)}" ${'cuero:' + c.id === sel ? 'selected' : ''}>${esc(c.nombre)}${m ? ` (${money(m.costo)} / m²)` : ' (sin grupo)'}</option>`; }).join('')}</optgroup>` : '';
-    return porNombre + GRUPOS.map(([g, n]) => `<optgroup label="${n}">${materiales.filter((m) => m.grupo === g).map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)} (${money(m.costo)} / ${esc(m.unidad)})</option>`).join('')}</optgroup>`).join('');
+    return porNombre + GRUPOS.map(([g, n]) => `<optgroup label="${n}">${materiales.filter((m) => m.grupo === g).map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)} (${esRet(m.id) ? money(Math.round(m.costo * 1000 / G_M2)) + ' / kg' : money(m.costo) + ' / ' + esc(m.unidad)})</option>`).join('')}</optgroup>`).join('');
   }
+  // los retazos se cargan en gramos (y cuestan por kg); se guardan en m² como siempre
+  const esRet = (id) => id === 'cuero-retazo';
+  const uMat = (id) => { if (esRet(id)) return 'g'; const m = mat(id); return !m ? '' : m.unidad === 'unidad' ? 'u.' : m.unidad; };
   const filaMat = (x = { m: 'cuero-retazo', c: '' }) => `<div class="pn-mat" data-mat-fila>
       <select name="m" aria-label="Material">${opcionesMat(x.m)}</select>
-      <input name="c" type="number" step="any" min="0" inputmode="decimal" value="${x.c}" aria-label="Cantidad">
+      <span class="pn-mat__c"><input name="c" type="number" step="any" min="0" inputmode="decimal" value="${x.c !== '' && esRet(x.m) ? Math.round(Number(x.c) * G_M2) : x.c}" aria-label="Cantidad"><i data-u>${uMat(x.m)}</i></span>
       <span class="pn-mat__sub" data-sub></span>
       <button type="button" class="pn-mat__x" data-quitar aria-label="Quitar">×</button>
     </div>`;
@@ -1051,10 +1054,12 @@
     subSel(); f.cat.addEventListener('change', subSel);
     f.largo.addEventListener('input', () => { f.talle.value = f.largo.value ? 5 * Math.round(f.largo.value / 5) : ''; });
 
-    const leerMats = () => $$('[data-mat-fila]', f).map((r) => ({ m: r.querySelector('[name=m]').value, c: Number(r.querySelector('[name=c]').value) || 0 })).filter((x) => x.c > 0);
+    const cantMat = (r) => { const m = r.querySelector('[name=m]').value, v = Number(r.querySelector('[name=c]').value) || 0; return esRet(m) ? Number((v / G_M2).toFixed(5)) : v; };
+    const leerMats = () => $$('[data-mat-fila]', f).map((r) => ({ m: r.querySelector('[name=m]').value, c: cantMat(r) })).filter((x) => x.c > 0);
     const recalcular = () => {
       $$('[data-mat-fila]', f).forEach((r) => {
-        const m = mat(r.querySelector('[name=m]').value), c = Number(r.querySelector('[name=c]').value) || 0;
+        const m = mat(r.querySelector('[name=m]').value), c = cantMat(r);
+        r.querySelector('[data-u]').textContent = uMat(r.querySelector('[name=m]').value);
         r.querySelector('[data-sub]').textContent = m && c ? pesos(m.costo * c) : '';
       });
       const mats = leerMats(), costo = costoDe({ materiales: mats, costo_extra: Number(f.costo_extra.value) || 0 }), precio = Number(f.min.value) || 0;
@@ -1094,7 +1099,7 @@
         name: f.name.value.trim(), cat: f.cat.value, sub: (SUBS[f.cat.value] ? f.sub.value : null) || null,
         min, max, desde: f.desde.checked, confirmar: f.confirmar.checked,
         largo: f.cat.value === 'cintos' ? num(f.largo.value) : null, talle: f.cat.value === 'cintos' ? (num(f.talle.value) ? String(num(f.talle.value)) : null) : null,   // las pulseras se hacen en todos los talles: el cliente lo elige en la web
-        estado: f.unica && !f.unica.checked && f.estado.value === 'reservada' ? 'disponible' : f.estado.value, ...(f.unica && !f.unica.checked && f.estado.value === 'reservada' ? { pedido_id: null } : {}), ...(f.unica ? { unica: f.unica.checked } : {}),   // si deja de ser única, vuelve a la venta materiales: leerMats(), costo_extra: num(f.costo_extra.value) || 0, notas: f.notas.value.trim() || null,
+        estado: f.unica && !f.unica.checked && f.estado.value === 'reservada' ? 'disponible' : f.estado.value, ...(f.unica && !f.unica.checked && f.estado.value === 'reservada' ? { pedido_id: null } : {}), ...(f.unica ? { unica: f.unica.checked } : {}), materiales: leerMats(), costo_extra: num(f.costo_extra.value) || 0, notas: f.notas.value.trim() || null,   // si deja de ser única, vuelve a la ventamateriales: leerMats(), costo_extra: num(f.costo_extra.value) || 0, notas: f.notas.value.trim() || null,
         fotos: fotos.map(String), portada: fotos.length ? String(fotos[0]) : null, hover: fotos.length > 1 && p.hover && fotos.map(String).includes(String(p.hover)) ? String(p.hover) : null,
       };
       try {
@@ -2532,7 +2537,7 @@
             ${fotoWeb(x.id) ? `<div class="pn-ancho pn-ficha__web"><img src="img/cuero-${esc(x.id)}-sm.jpg" alt="" onerror="this.remove()"><div><label class="pn-check"><input type="checkbox" name="en_web" ${x.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label><small>Así se ve en la web. Si no es este cuero, avisá antes de tildarlo.</small></div></div>`
               : '<div class="pn-ancho pn-ficha__web pn-ficha__web--no"><input type="checkbox" name="en_web" hidden><p>No se puede ofrecer en «Armá el tuyo»: <b>falta la foto</b> de este cuero.</p></div>'}
             <label>Dónde se compra <input name="proveedor" maxlength="80" value="${esc(x.proveedor || '')}" placeholder="Ej.: Casa Greco"></label>
-            ${x._ret ? '' : `<label>Precio por m² ($) <input name="costo" type="number" min="0" step="any" inputmode="decimal" value="${x.costo ?? ''}" placeholder="${(() => { const g = x.grupo && materiales.find((m) => m.id === x.grupo); return g ? 'Si no, ' + Number(g.costo) + ' (' + esc(nombreGrupo(g)) + ')' : 'Ej.: 1500'; })()}"></label>`}
+            ${x._ret ? `<label>Precio del kg ($) <input name="kg" type="number" min="0" step="any" inputmode="decimal" value="${(() => { const g = materiales.find((m) => m.id === 'cuero-retazo'); return g ? Math.round(Number(g.costo) * 1000 / G_M2) : ''; })()}"><small class="pn-ayuda">Es el mismo para todos los retazos.</small></label>` : `<label>Precio por m² ($) <input name="costo" type="number" min="0" step="any" inputmode="decimal" value="${x.costo ?? ''}" placeholder="${(() => { const g = x.grupo && materiales.find((m) => m.id === x.grupo); return g ? 'Si no, ' + Number(g.costo) + ' (' + esc(nombreGrupo(g)) + ')' : 'Ej.: 1500'; })()}"></label>`}
             <label class="pn-ancho">Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: en Greco lo tienen solo en negro y suela"></label>
           </div>
         </div>` : `<div class="pn-bloque">
@@ -2576,8 +2581,15 @@
         ev.preventDefault();
         const datos = { nombre: f.nombre.value.trim() || x.nombre, compra: f.compra.value || null, en_web: f.en_web.checked, proveedor: f.proveedor.value.trim() || null, nota: f.nota.value.trim() || null };
         if (f.costo) datos.costo = f.costo.value === '' ? null : Math.max(0, Number(f.costo.value)) || 0;
-        const cambioCosto = 'costo' in datos && datos.costo !== (x.costo == null ? null : Number(x.costo));
+        let cambioCosto = 'costo' in datos && datos.costo !== (x.costo == null ? null : Number(x.costo));
         try {
+          // retazos: el precio es por kg y vale para todos; se guarda en m² (1 m² ≈ G_M2 gramos)
+          const gr = materiales.find((m) => m.id === 'cuero-retazo');
+          if (f.kg && gr && f.kg.value !== '' && Math.round(Number(f.kg.value)) !== Math.round(Number(gr.costo) * 1000 / G_M2)) {
+            const costo = Number((Math.max(0, Number(f.kg.value)) * G_M2 / 1000).toFixed(2));
+            await api('materiales?id=eq.cuero-retazo', { method: 'PATCH', body: JSON.stringify({ costo }) });
+            gr.costo = costo; cambioCosto = true;
+          }
           await api(`cueros?id=eq.${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify(datos) });
           Object.assign(cueros.find((c) => c.id === x.id) || x, datos); Object.assign(x, datos); pintarMat(); abrirFicha(k);
           aviso(`${x.nombre}: guardado.${cambioCosto ? ' Los costos se recalcularon.' : ''}${x.en_web ? '' : ' Ya no aparece en «Armá el tuyo».'}`);
