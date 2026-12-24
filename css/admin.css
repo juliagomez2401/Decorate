@@ -1367,3 +1367,33 @@ button.pn-ticket__foto { display: block; width: 100%; padding: 0; cursor: zoom-i
 .pn-lleva li small { margin-left: 8px; font-size: 11.5px; color: var(--caoba); font-weight: 600; }
 .pn-lleva li .pn-mf__in { flex: 0 0 auto; width: 120px; }
 .pn-lleva li .pn-mf__in small { margin-left: 0; color: var(--suave); font-weight: 400; }
+
+/* Precios › Qué lleva cada pieza: una tarjeta por pieza, con foto, cuero y herrajes */
+.pn-ll { display: grid; gap: 14px; }
+.pn-ll__p { background: var(--papel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra); padding: 14px 18px 10px; }
+.pn-ll__h { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--linea); }
+.pn-ll__foto { flex: none; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--hueco); }
+.pn-ll__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pn-ll__h h3 { margin: 0; flex: 1; font-size: 17px; letter-spacing: -.01em; }
+.pn-ll__falta, .pn-ll__ok { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pn-ll__falta { color: var(--caoba); }
+.pn-ll__ok { color: var(--tenue); font-weight: 500; }
+.pn-ll__cuerpo { display: grid; gap: 0 32px; }
+.pn-ll__s { margin: 12px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tenue); }
+.pn-ll ul { list-style: none; margin: 0; padding: 0; }
+.pn-ll__f { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--linea); font-size: 14px; }
+.pn-ll ul .pn-ll__f:first-child { border-top: 0; }
+.pn-ll__f.es-sub .pn-ll__t { color: var(--suave); font-size: 13px; }
+.pn-ll__t { min-width: 0; }
+.pn-ll__t small { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--crema-luz); color: var(--caoba); font-size: 11px; font-weight: 600; }
+.pn-ll__f .pn-mf__in { flex: 0 0 auto; width: 112px; }
+.pn-ll__f .pn-mf__in input { width: 100%; min-height: 36px; padding: 5px 8px; font-size: 15px; text-align: right; }
+.pn-ll__f .pn-mf__in small { min-width: 20px; color: var(--suave); font-size: 11.5px; }
+.pn-ll__f.es-falta .pn-mf__in input { border-color: var(--oro); background: #fffaf2; }
+@media (min-width: 1100px) { .pn-ll__cuerpo.es-dos { grid-template-columns: 1fr 1fr; align-items: start; } }
+@media (max-width: 640px) {
+  .pn-ll__p { padding: 12px 14px 8px; }
+  .pn-ll__foto { width: 52px; height: 52px; }
+  .pn-ll__f .pn-mf__in { width: 104px; }
+}
+.pn-origen { display: inline-block; width: auto; min-height: 0; margin: 0 0 0 2px; padding: 1px 22px 1px 6px; border: 1px solid var(--linea-f); border-radius: 6px; background-color: var(--papel); font: inherit; color: inherit; cursor: pointer; }
