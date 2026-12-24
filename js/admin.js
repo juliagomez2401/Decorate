@@ -888,11 +888,11 @@
       try {
         const [r] = await api('pedidos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
           nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim(), ...(f.email.value.trim() ? { email: f.email.value.trim().toLowerCase() } : {}), origen: f.origen.value, pago: f.pago.value,
-          items, total_min: precio, total_max: precio, precio_final: precio, estado: filas.every((x) => x.st && unicaDe(x.st)) ? 'listo' : 'en_produccion',   // si son todas piezas únicas ya están hechas
+          items, total_min: precio, total_max: precio, precio_final: precio, estado: filas.every((x) => x.st && unicaDe(x.st)) ? 'listo' : 'nuevo',   // si son todas piezas únicas ya están hechas; si hay que hacer algo, queda por confirmar
           entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
           ...(f.hecho.value && f.hecho.value !== hoy() ? { creado: f.hecho.value + 'T12:00:00-03:00' } : {}),
         }) });
-        pedidos.unshift(completar(r)); let ex = r.items.some((i) => i.armado || rehacerDe(i)) ? await descontar(r) : '';
+        pedidos.unshift(completar(r)); let ex = etapa(r.estado) >= 1 && r.items.some((i) => i.armado || rehacerDe(i)) ? await descontar(r) : '';
         // las únicas quedan reservadas y salen de la web, igual que si las pidieran ahí (al entregar pasan a vendidas)
         const unicas = filas.filter((x) => x.st && unicaDe(x.st)).map((x) => x.st), libres = [];
         for (const u of unicas) {
@@ -1094,7 +1094,7 @@
         name: f.name.value.trim(), cat: f.cat.value, sub: (SUBS[f.cat.value] ? f.sub.value : null) || null,
         min, max, desde: f.desde.checked, confirmar: f.confirmar.checked,
         largo: f.cat.value === 'cintos' ? num(f.largo.value) : null, talle: f.cat.value === 'cintos' ? (num(f.talle.value) ? String(num(f.talle.value)) : null) : null,   // las pulseras se hacen en todos los talles: el cliente lo elige en la web
-        estado: f.estado.value, ...(f.unica ? { unica: f.unica.checked } : {}), materiales: leerMats(), costo_extra: num(f.costo_extra.value) || 0, notas: f.notas.value.trim() || null,
+        estado: f.unica && !f.unica.checked && f.estado.value === 'reservada' ? 'disponible' : f.estado.value, ...(f.unica && !f.unica.checked && f.estado.value === 'reservada' ? { pedido_id: null } : {}), ...(f.unica ? { unica: f.unica.checked } : {}),   // si deja de ser única, vuelve a la venta materiales: leerMats(), costo_extra: num(f.costo_extra.value) || 0, notas: f.notas.value.trim() || null,
         fotos: fotos.map(String), portada: fotos.length ? String(fotos[0]) : null, hover: fotos.length > 1 && p.hover && fotos.map(String).includes(String(p.hover)) ? String(p.hover) : null,
       };
       try {
