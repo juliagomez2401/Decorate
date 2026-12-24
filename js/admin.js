@@ -892,7 +892,7 @@
           entrega: f.entrega.value || null, notas: f.notas.value.trim() || null,
           ...(f.hecho.value && f.hecho.value !== hoy() ? { creado: f.hecho.value + 'T12:00:00-03:00' } : {}),
         }) });
-        pedidos.unshift(completar(r)); let ex = r.items.some((i) => i.armado) ? await descontar(r) : '';
+        pedidos.unshift(completar(r)); let ex = r.items.some((i) => i.armado || rehacerDe(i)) ? await descontar(r) : '';
         // las únicas quedan reservadas y salen de la web, igual que si las pidieran ahí (al entregar pasan a vendidas)
         const unicas = filas.filter((x) => x.st && unicaDe(x.st)).map((x) => x.st), libres = [];
         for (const u of unicas) {
@@ -2323,10 +2323,26 @@
     let s2 = Number(c.m2_segundo) > 0 ? Number(c.m2_segundo) : t / 2; if (s2 >= t) s2 = t / 2;
     return Number((j === 0 ? t - s2 : s2).toFixed(4));
   }
+  // una pieza de la tienda que no es única se vuelve a hacer: lleva lo que tiene cargado en Tienda
+  const rehacerDe = (i) => { if (i.armado || i.tipo !== 'stock') return null; const sk = piezaSt(i); return sk && !unicaDe(sk) ? sk : null; };
+  function llevaTienda(p, i, L, sinTienda) {
+    const sk = rehacerDe(i); if (!sk) return;
+    const n = i.cantidad || 1, ms = (sk.materiales || []).filter((x) => Number(x.c) > 0), nom = sk.name || i.nombre;
+    if (!ms.length) { sinTienda.add(nom); return; }
+    const cus = cuerosVt(i).filter((x) => !String(x).startsWith('otro:') && cueros.some((c) => c.id === x));
+    const pushCu = (cu, m2) => L.push(fuenteCu(p, cu) === 'retazo' ? { item: 'retazo:' + cu, cantidad: -Math.round(m2 * n * G_M2) } : { item: 'cuero:' + cu, cantidad: -Number((m2 * n).toFixed(4)) });
+    ms.forEach((x) => {
+      const m = String(x.m), q = Number(x.c);
+      if (m.startsWith('cuero:')) { pushCu(m.slice(6), q); return; }
+      const mm = materiales.find((y) => y.id === m); if (!mm) return;
+      if (mm.grupo === 'cuero') { if (cus.length) cus.forEach((cu) => pushCu(cu, q / cus.length)); else sinTienda.add(nom + ' (de qué cuero es)'); return; }
+      L.push({ item: m, cantidad: -q * n });
+    });
+  }
   function lleva(p) {
-    const L = [], sinDato = new Set();
+    const L = [], sinDato = new Set(), sinTienda = new Set();
     (p.items || []).forEach((i) => {
-      if (!i.armado) return;
+      if (!i.armado) { llevaTienda(p, i, L, sinTienda); return; }
       const n = i.cantidad || 1, c = cueroPieza(i);
       cuerosDe(i).forEach((cu, j) => {
         const m2 = m2De(c, j, cuerosDe(i).length);
@@ -2344,7 +2360,7 @@
     });
     // una sola fila por material
     const J = []; L.forEach((x) => { const y = J.find((z) => z.item === x.item); if (y) y.cantidad = Number((y.cantidad + x.cantidad).toFixed(4)); else J.push({ ...x }); });
-    return { L: J, sinDato: [...sinDato] };
+    return { L: J, sinDato: [...sinDato], sinTienda: [...sinTienda] };
   }
   // al pasar al taller se descuenta lo que lleva (una sola vez por pedido); si se cancela o vuelve a "por confirmar", se devuelve
   async function descontar(p) {
@@ -2352,13 +2368,13 @@
       await cargarTaller(); if (falta13) return '';
       const ya = await api(`movimientos?select=id&pedido_id=eq.${p.id}&tipo=eq.uso`);
       if (ya.length) return '';
-      const { L, sinDato } = lleva(p);
+      const { L, sinDato, sinTienda } = lleva(p);
       if (L.length) {
         const r = await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(L.map((x) => ({ ...x, tipo: 'uso', pedido_id: p.id, fecha: hoy() }))) });
         movs.unshift(...r); await cargarStock();
       }
       const fl = faltaDe(p);
-      return (L.length ? ' Se descontaron los materiales.' : '') + (sinDato.length ? ` Falta cargar cuánto cuero lleva: ${lista(sinDato)} (en Precios).` : '')
+      return (L.length ? ' Se descontaron los materiales.' : '') + (sinDato.length ? ` Falta cargar cuánto cuero lleva: ${lista(sinDato)} (en Precios).` : '') + (sinTienda.length ? ` A ${lista(sinTienda)} le faltan los materiales en Tienda: cargalos en la pieza y descontalos a mano en el pedido.` : '')
         + (fl.F.length || fl.color ? ' Hay cosas que el panel todavía no sabe cuánto llevan: anotalas en el pedido, en «Qué se usó».' : '');
     } catch (e) { return ' No se pudieron descontar los materiales: ' + errorDe(e); }
   }
@@ -2388,17 +2404,24 @@
   function planMat(p) {
     const filas = [];
     (p.items || []).forEach((i) => {
-      if (!i.armado) return;
+      if (!i.armado) {
+        if (!rehacerDe(i)) return;
+        const L = [], sinT = new Set(); llevaTienda(p, i, L, sinT);
+        L.forEach((x) => { const ret = x.item.startsWith('retazo:'), cu = esCuero(x.item) ? x.item.slice(ret ? 7 : 6) : null;
+          filas.push([cu ? 'Cuero ' + nombreDe('cuero:' + cu).toLowerCase() : nombreDe(x.item), ret ? `${cant(-x.cantidad)} g` : cu ? `${cant(-x.cantidad)} m²` : `${cant(-x.cantidad)} ${unidadDe(x.item) || 'u.'}`, cu]); });
+        sinT.forEach((t) => filas.push([`${t}: materiales en Tienda`, null]));
+        return;
+      }
       const n = i.cantidad || 1, c = cueroPieza(i);
       cuerosDe(i).forEach((cu, j) => { const m2 = m2De(c, j, cuerosDe(i).length); filas.push(['Cuero ' + nombreDe('cuero:' + cu).toLowerCase(), m2 > 0 ? (fuenteCu(p, cu) === 'retazo' ? `${cant(Math.round(m2 * n * G_M2))} g` : `${cant(m2 * n)} m²`) : null, cu]); });
       const h = hebillaDe(i); if (h) filas.push(['Hebilla ' + nombreHebilla(h).toLowerCase(), `${n} u.`]);
       const st = i.armado.st || {}; if (typeof st.dije === 'string') filas.push(['Dije ' + lindo(st.dije).toLowerCase(), `${n} u.`]);
       herrajesDe(i, p).forEach(([id, c2, t, clave]) => { if (c2 != null || !clave) filas.push([t, c2 > 0 ? (id.startsWith('cuero:') ? (fuenteCu(p, id.slice(6)) === 'retazo' ? `${cant(Math.round(c2 * n * G_M2))} g` : `${cant(c2 * n)} m²`) : `${cant(c2 * n)} ${unidadDe(id) === 'metro' || id.startsWith('tiento') ? 'm' : unidadDe(id)}`) : null]); });
     });
-    if (!filas.length) return `<p class="pn-ayuda">${p.items.some((i) => i.armado) ? 'No hay materiales para mostrar.' : 'Este pedido no viene del armador: anotá a mano lo que lleva.'}</p>`;
+    if (!filas.length) return `<p class="pn-ayuda">${p.items.some((i) => i.armado || rehacerDe(i)) ? 'No hay materiales para mostrar.' : 'Este pedido no viene del armador: anotá a mano lo que lleva.'}</p>`;
     const sin = filas.some((f) => f[1] == null);
     return `<ul class="pn-plan">${filas.map(([t, c, cu]) => `<li><span>${esc(t)}${cu ? selFuente(p, cu) : ''}</span><b class="${c == null ? 'es-falta' : ''}">${c == null ? 'cuántos: a definir' : esc(c)}</b></li>`).join('')}</ul>
-      <p class="pn-ayuda">${etapa(p.estado) >= 1 ? 'No se descontó todavía.' : 'Se descuenta del stock cuando pasa al taller.'}${sin ? ' Lo que dice «a definir» no se descuenta: anotalo abajo cuando lo sepas.' : ''}</p>`;
+      <p class="pn-ayuda">${etapa(p.estado) >= 1 && p.estado !== 'cancelado' ? 'No se descontó todavía. <button type="button" class="pn-link" data-descontar-ya>Descontar ahora</button>' : 'Se descuenta del stock cuando pasa al taller.'}${sin ? ' Lo que dice «a definir» no se descuenta: anotalo abajo cuando lo sepas.' : ''}</p>`;
   }
   // lo que falta saber de un pedido, para anotarlo ahí mismo (y que quede para la próxima)
   function htmlFalta(p) {
@@ -2442,6 +2465,7 @@
       catch (err) { aviso(/cuero_de|column|PGRST204/.test(String(err.message)) ? 'Falta correr en Supabase el SQL del paso 31.' : errorDe(err), true); pintarMatPedido(p); }
     };
     caja.onclick = async (e) => {
+      if (e.target.closest('[data-descontar-ya]')) { const x = await descontar(p); pintarMatPedido(p); aviso(x.trim() || 'No había nada para descontar.', /No se pudieron/.test(x)); return; }
       const md = e.target.closest('[data-metal-de]'), lg = e.target.closest('[data-ll-guardar]');
       if (md) {
         try { await api(`pedidos?id=eq.${p.id}`, { method: 'PATCH', body: JSON.stringify({ metal_de: md.dataset.metalDe }) }); p.metal_de = md.dataset.metalDe; await completarUso(p, (k) => /^(remache|ojalillo)-/.test(k)); pintarMatPedido(p); aviso(`Remaches ${md.dataset.metalDe === 'plata' ? 'plateados' : 'dorados'}.`); }
