@@ -1660,6 +1660,13 @@
   }
   // los cueros y hebillas que eligió en el armador
   const cuerosDe = (i) => { const st = (i.armado && i.armado.st) || {}; return [st.cuero, st.cuero2, ...(Array.isArray(st.cueros) ? st.cueros : [])].filter((x) => x && typeof x === 'string'); };
+  const tientoDe = (i) => {
+    const st = (i.armado && i.armado.st) || {}, pz = i.armado && i.armado.p;
+    const tr = (pz === 'llavero' && st.trenzado === 'si') || (pz === 'pulsera' && st.modelo === 'trenzada') || (pz === 'collar' && (st.trenzado === 'uno' || st.trenzado === 'ambos'));
+    return tr && typeof st.cuero2 === 'string' && st.cuero2 ? st.cuero2 : null;
+  };
+  // el cuero que se descuenta: sin el tiento del trenzado
+  const cuerosUso = (i) => (tientoDe(i) ? cuerosDe({ ...i, armado: { ...i.armado, st: { ...i.armado.st, cuero2: null } } }) : cuerosDe(i));
   const hebillaDe = (i) => { const st = (i.armado && i.armado.st) || {}; return st.hebilla && st.cierre !== 'broches' ? st.hebilla : null; };
   // para Ventas también cuentan las piezas de la tienda. El cuero sale de sus materiales si está puesto cuál es
   // («Cebra», no «Retazos»); si no, del nombre de la pieza («Faja roja y cebra»)
@@ -2242,6 +2249,10 @@
     ['pulsera:cuero:5', 'Pulsera', 'De 5 cm de ancho', 'cuero-ancho', 0.022],
     ['collar:cuero:1-3', 'Collar', 'De 1,3 cm de ancho', 'cuero-ancho', 0.012],
     ['collar:cuero:grueso', 'Collar', 'De 2,6 cm de ancho', 'cuero-ancho', 0.024],
+    ['llavero:tiento', 'Llavero', 'Tiento del trenzado', 'tiento', null],
+    ['pulsera:tiento', 'Pulsera', 'Tiento del trenzado', 'tiento', null],
+    ['collar:tiento-uno', 'Collar', 'Tiento, trenzado de un lado', 'tiento', null],
+    ['collar:tiento-ambos', 'Collar', 'Tiento, trenzado de los dos lados', 'tiento', null],
     ['pulsera:broche', 'Pulsera', 'Broche para cerrar', 'boton', 1],
     ...[['pulsera', 'Pulsera'], ['collar', 'Collar']].flatMap(([pz, nom]) => [['5', 'cinco'], ['toda', pz === 'collar' ? 'en todo el collar' : 'en toda la pulsera']].flatMap(([k, t]) => [
       [`${pz}:tachas:${k}`, nom, `Tachas, ${t}`, 'remache', k === '5' ? 5 : null],
@@ -2258,9 +2269,9 @@
     const st = (i.armado && i.armado.st) || {}, pz = i.armado && i.armado.p, H = [], col = colorDe(i, p);
     const add = (clave, por = 1) => {
       const x = LLEVA.find((y) => y.clave === clave); if (!x) return;
-      const id = x.mat === 'cuero' ? 'cuero:' + (cuerosDe(i)[0] || '') : x.mat === 'remache' || x.mat === 'ojalillo' ? x.mat + '-' + (col || '?') : x.mat;
+      const id = x.mat === 'cuero' ? 'cuero:' + (cuerosUso(i)[0] || '') : x.mat === 'tiento' ? 'tiento-' + tientoDe(i) : x.mat === 'remache' || x.mat === 'ojalillo' ? x.mat + '-' + (col || '?') : x.mat;
       const v = llevaDe(clave), nom = x.mat === 'remache' ? 'Remaches' + (COLOR_TXT[col] || '') : x.mat === 'ojalillo' ? 'Ojalillos' + (COLOR_TXT[col] || '') : '';
-      const txt = /^(Remaches|Ojalillos)\b/.test(x.texto) ? x.texto.replace(/^(Remaches|Ojalillos)/, nom) : x.texto + (nom ? ` (${nom.toLowerCase()})` : '');
+      const txt = /^(Remaches|Ojalillos)\b/.test(x.texto) ? x.texto.replace(/^(Remaches|Ojalillos)/, nom) : x.texto + (nom ? ` (${nom.toLowerCase()})` : '') + (x.mat === 'tiento' ? ` (${nombreDe('cuero:' + tientoDe(i)).toLowerCase()})` : '');
       H.push([id, v == null ? null : Number((v * por).toFixed(4)), `${txt}${x.costura ? ` × ${por} costuras` : ''}`, clave]);
     };
     const deco = (base) => {   // pulsera y collar: tachas / estrellas / las dos, cinco o en toda la pieza
@@ -2298,10 +2309,12 @@
       add('llavero:mosqueton');
       if (st.deco === 'tachas') add('llavero:tachas');
       if (st.deco === 'estrellas') add('llavero:estrellas');
+      if (tientoDe(i)) add('llavero:tiento');
     } else if (pz === 'pulsera') {
       add('pulsera:broche');
+      if (tientoDe(i)) add('pulsera:tiento');
       if (st.deco === 'azar') { add('pulsera:azar-tachas'); add('pulsera:azar-estrellas'); } else deco('pulsera');
-    } else if (pz === 'collar') deco('collar');
+    } else if (pz === 'collar') { deco('collar'); if (tientoDe(i)) add(st.trenzado === 'ambos' ? 'collar:tiento-ambos' : 'collar:tiento-uno'); }
     return H;
   }
   // lo que todavía no sabemos de un pedido: cantidades sin anotar y el color de los remaches
@@ -2349,8 +2362,8 @@
     (p.items || []).forEach((i) => {
       if (!i.armado) { llevaTienda(p, i, L, sinTienda); return; }
       const n = i.cantidad || 1, c = cueroPieza(i);
-      cuerosDe(i).forEach((cu, j) => {
-        const m2 = m2De(c, j, cuerosDe(i).length);
+      cuerosUso(i).forEach((cu, j) => {
+        const m2 = m2De(c, j, cuerosUso(i).length);
         const deRetazo = fuenteCu(p, cu) === 'retazo';
         if (m2 > 0) L.push(deRetazo ? { item: 'retazo:' + cu, cantidad: -Math.round(m2 * n * G_M2) } : { item: 'cuero:' + cu, cantidad: -m2 * n });
         else sinDato.add(c ? c.nombre : tipoPieza(i));
@@ -2418,7 +2431,7 @@
         return;
       }
       const n = i.cantidad || 1, c = cueroPieza(i);
-      cuerosDe(i).forEach((cu, j) => { const m2 = m2De(c, j, cuerosDe(i).length); filas.push(['Cuero ' + nombreDe('cuero:' + cu).toLowerCase(), m2 > 0 ? (fuenteCu(p, cu) === 'retazo' ? `${cant(Math.round(m2 * n * G_M2))} g` : `${cant(m2 * n)} m²`) : null, cu]); });
+      cuerosUso(i).forEach((cu, j) => { const m2 = m2De(c, j, cuerosUso(i).length); filas.push(['Cuero ' + nombreDe('cuero:' + cu).toLowerCase(), m2 > 0 ? (fuenteCu(p, cu) === 'retazo' ? `${cant(Math.round(m2 * n * G_M2))} g` : `${cant(m2 * n)} m²`) : null, cu]); });
       const h = hebillaDe(i); if (h) filas.push(['Hebilla ' + nombreHebilla(h).toLowerCase(), `${n} u.`]);
       const st = i.armado.st || {}; if (typeof st.dije === 'string') filas.push(['Dije ' + lindo(st.dije).toLowerCase(), `${n} u.`]);
       herrajesDe(i, p).forEach(([id, c2, t, clave]) => { if (c2 != null || !clave) filas.push([t, c2 > 0 ? (id.startsWith('cuero:') ? (fuenteCu(p, id.slice(6)) === 'retazo' ? `${cant(Math.round(c2 * n * G_M2))} g` : `${cant(c2 * n)} m²`) : `${cant(c2 * n)} ${unidadDe(id) === 'metro' || id.startsWith('tiento') ? 'm' : unidadDe(id)}`) : null]); });
@@ -2444,7 +2457,7 @@
   async function completarUso(p, cuales) {
     const us = movs.filter((x) => x.pedido_id === p.id && x.tipo === 'uso'); if (!us.length) return;
     const ya = (k) => us.filter((u) => u.item === k).reduce((t, u) => t + Number(u.cantidad), 0);
-    const nuevos = lleva(p).L.filter((x) => cuales(x.item) && !/^(cuero|retazo):/.test(x.item))   // el cuero de un pedido ya descontado no se recalcula
+    const nuevos = lleva(p).L.filter((x) => cuales(x.item) && !/^(cuero|retazo):/.test(x.item) && !/^tiento-(?!\d)/.test(x.item))   // el cuero (y el tiento del trenzado) de un pedido ya descontado no se recalcula
       .map((x) => ({ ...x, cantidad: Number((x.cantidad - ya(x.item)).toFixed(4)) })).filter((x) => x.cantidad < 0);
     if (!nuevos.length) return;
     const r = await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(nuevos.map((x) => ({ ...x, tipo: 'uso', pedido_id: p.id, fecha: hoy() }))) });
@@ -2634,8 +2647,8 @@
     { n: 'Estuches de lentes', foto: 'portalentes-croco', lleva: 'Estuche de lentes', cu: [['porta-lentes', 'Estuche', 'El segundo cuero, si lleva']] },
     { n: 'Portafuegos', foto: 'stock/338', lleva: 'Portafuego', cu: [['portafuego', 'Portafuego', 'El tiento, si va trenzado']] },
     { n: 'Llaveros', foto: 'llaveros-estrella', lleva: 'Llavero', cu: [['llavero', 'Llavero', null]] },
-    { n: 'Pulseras', foto: 'pulsera', pos: '55% 68%', lleva: 'Pulsera', ancho: true, cu: [['pulsera', null, 'El tiento, si es trenzada']] },
-    { n: 'Collares', foto: 'collar', pos: '50% 40%', lleva: 'Collar', ancho: true, cu: [['collar', null, 'El tiento, si va trenzado']] },
+    { n: 'Pulseras', foto: 'pulsera', pos: '55% 68%', lleva: 'Pulsera', ancho: true, cu: [['pulsera', null, null]] },
+    { n: 'Collares', foto: 'collar', pos: '50% 40%', lleva: 'Collar', ancho: true, cu: [['collar', null, null]] },
   ];
   const esCueroLL = (x) => x.mat === 'cuero' || x.mat === 'cuero-ancho';
   function filasLL(z) {

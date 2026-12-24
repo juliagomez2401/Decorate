@@ -46,6 +46,9 @@ window.DT = {
   ],
   // Cueros disponibles (fotos de la dueña, nov. 2026). familia: cómo se ve en el 3D.
   // cueros que no están en la lista de abajo pero ya tienen foto y textura: aparecen en «Armá el tuyo» si se tildan en el panel (js/stock-nube.js)
+  // el tiento del trenzado se compra aparte, en estos colores (no depende de los cueros que haya)
+  tientos: [{ id: 'suela', name: 'Suela', familia: 'liso' }, { id: 'negro', name: 'Negro', familia: 'liso' }, { id: 'rojo', name: 'Rojo', familia: 'liso' },
+    { id: 'verde', name: 'Verde', familia: 'liso' }, { id: 'marron', name: 'Marrón', familia: 'liso' }, { id: 'bordo', name: 'Bordó', familia: 'liso' }, { id: 'dorado', name: 'Dorado', familia: 'metal' }],
   cuerosConFoto: ['marron', 'marron-oscuro', 'negro-brillante', 'verde-lima', 'azul-gastado', 'azul-oscuro', 'azul-oscuro-opaco', 'chocolate', 'croco-crema-sintetico', 'croco-fucsia', 'croco-negro', 'croco-peltre', 'croco-rosado', 'croco-verde-sintetico', 'gamuza-rata', 'marron-gastado', 'negro-charol', 'negro-charol-duro', 'peltre', 'peltre-oscuro', 'print-bw', 'rojo-charol', 'rosado-metalizado', 'turquesa', 'verde-gastado', 'verde-oscuro'],
   cueros: [
     { id: 'cebra', name: 'Cebra', familia: 'pelo' },

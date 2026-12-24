@@ -34,7 +34,7 @@ window.DT3D = (() => {
     reptil: { rough: 0.5, bump: 0.06, clear: 0.1 },
   };
   const CUERO = {};
-  ((window.DT && window.DT.cueros) || []).forEach((c) => { CUERO[c.id] = FAMILIA[c.familia] || FAMILIA.liso; });
+  [...((window.DT && window.DT.cueros) || []), ...((window.DT && window.DT.tientos) || [])].forEach((c) => { CUERO[c.id] = FAMILIA[c.familia] || FAMILIA.liso; });
   // los cueros nuevos que suma js/stock-nube.js llegan después
   if (window.DT_STOCK_LISTO) window.DT_STOCK_LISTO.then(() => ((window.DT && window.DT.cueros) || []).forEach((c) => { if (!CUERO[c.id]) CUERO[c.id] = FAMILIA[c.familia] || FAMILIA.liso; }));
   const listeners = new Set();

@@ -13,7 +13,8 @@
   const $$ = (s, c = builder) => Array.from(c.querySelectorAll(s));
   const { money, esc } = S;
   const find = (list, id) => (list || []).find((x) => x.id === id);
-  const cueroName = (id) => (find(D.cueros, id) || {}).name || '';
+  const cueroName = (id) => (find(D.cueros, id) || find(D.tientos || [], id) || {}).name || '';
+  const listaCu = (p, st) => (p.tiento ? D.tientos || [] : D.cueros.filter((c) => !p.excluir || c.id !== st[p.excluir]));
   const prod = (id) => D.productos.find((p) => p.id === id) || {};
   const opts = (pid, key) => ((prod(pid).opciones || []).find((o) => o.key === key) || {}).items || [];
   const plus = (n) => (n ? '+' + money(n) : 'Incluido');
@@ -143,7 +144,7 @@
         { key: 'forma', label: 'Forma', titulo: 'La forma', hint: 'Las que ya hicimos.', opciones: () => [{ id: 'estrella', name: 'Estrella' }, { id: 'estrellas', name: 'Varias estrellas', desc: 'Tres estrellas de distintos tamaños en la misma argolla.' }, { id: 'dos-estrellas', name: 'Dos estrellas', desc: 'La chica cuelga de la grande, que cuelga del mosquetón.' }, { id: 'corazon', name: 'Corazón' }, { id: 'luna', name: 'Luna' }, { id: 'rayo', name: 'Rayo' }, { id: 'gota', name: 'Gota' }].map((o) => ({ desc: '', ...o })) },
         { key: 'cuero', label: 'Cuero', tipo: 'cuero', titulo: 'Elegí el cuero', hint: 'De los dos lados.' },
         { key: 'trenzado', label: 'Trenzado', titulo: '¿Trenzado?', hint: 'Un tiento de cuero enlazado por todo el borde.', opciones: () => [{ id: 'no', name: 'Sin trenzado', desc: '' }, { id: 'si', name: 'Trenzado', desc: 'Tiento por el borde; el color lo elegís en el paso que sigue.' }] },
-        { key: 'cuero2', label: 'Tiento', tipo: 'cuero', titulo: 'El cuero del tiento', hint: 'Queda lindo en un color que contraste.', si: (st) => st.trenzado === 'si', excluir: 'cuero' },
+        { key: 'cuero2', label: 'Tiento', tipo: 'cuero', tiento: true, titulo: 'El color del tiento', hint: 'Queda lindo en un color que contraste.', si: (st) => st.trenzado === 'si', excluir: 'cuero' },
         { key: 'deco', label: 'Decoración', titulo: 'La decoración', hint: 'Siguiendo el borde de la forma.', opciones: () => [{ id: 'no', name: 'Sin decoración', desc: 'El cuero solo.' }, { id: 'tachas', name: 'Tachas', desc: 'Tachas de metal.' }, { id: 'estrellas', name: 'Estrellas', desc: 'Estrellas de metal.' }] },
         METAL((st) => st.deco === 'tachas' || st.deco === 'estrellas', (st) => st.deco === 'estrellas'),
       ],
@@ -160,7 +161,7 @@
         { key: 'ancho', label: 'Ancho', titulo: 'El ancho', hint: 'El precio cambia según el ancho.', opciones: () => opts('pulsera', 'ancho').map((o) => ({ ...o, desc: { '1-3': 'Fina.', intermedia: 'Ni fina ni ancha.', 5: 'Ancha, tipo puño.' }[o.id] || '', etiqueta: money(o.price) })) },
         { key: 'talle', label: 'Talle', titulo: 'El talle', hint: 'Medí el contorno de la muñeca con un centímetro, justo donde va la pulsera.', opciones: () => TALLES_PULSERA.map((o) => ({ ...o, etiqueta: 'Incluido' })) },
         { key: 'cuero', label: 'Cuero', tipo: 'cuero', titulo: 'Elegí el cuero', hint: 'Es el cuero de toda la pulsera.' },
-        { key: 'cuero2', label: 'Tiento', tipo: 'cuero', titulo: 'El cuero del tiento', hint: 'Queda lindo en un color que contraste.', si: (st) => st.modelo === 'trenzada', excluir: 'cuero' },
+        { key: 'cuero2', label: 'Tiento', tipo: 'cuero', tiento: true, titulo: 'El color del tiento', hint: 'Queda lindo en un color que contraste.', si: (st) => st.modelo === 'trenzada', excluir: 'cuero' },
         { key: 'deco', label: 'Decoración', titulo: 'La decoración', hint: 'De metal, o un sol cosido.', opciones: (st) => DECO_METAL.concat(st.modelo === 'lisa' && st.ancho && st.ancho !== '1-3' ? [{ id: 'sol', name: 'Un sol cosido', desc: 'Bordado con hilo, adelante.' }] : [], [{ id: 'azar', name: 'Estrellas y tachas sueltas', desc: 'Al azar, en toda la pulsera.' }]) },
         { key: 'cantidad', label: 'Cantidad', titulo: '¿Cuántas?', hint: 'Siempre ubicadas en forma pareja.', si: (st) => ['tachas', 'estrellas', 'estrellas-tachas'].includes(st.deco), opciones: () => CANTIDAD },
         METAL((st) => ['tachas', 'estrellas', 'estrellas-tachas', 'azar'].includes(st.deco), (st) => ['estrellas', 'estrellas-tachas', 'azar'].includes(st.deco)),
@@ -176,7 +177,7 @@
         { key: 'cuero', label: 'Cuero', tipo: 'cuero', titulo: 'Elegí el cuero', hint: 'Es el cuero de todo el collar.' },
         { key: 'trenzado', label: 'Trenzado', titulo: '¿Con trenzado?', hint: 'Un tiento de cuero que se cruza sobre el collar.', opciones: () => [
           { id: 'no', name: 'Sin trenzado', desc: 'El cuero solo.' }, { id: 'uno', name: 'De un lado', desc: 'El tiento pasa por un solo borde.' }, { id: 'ambos', name: 'De los dos lados', desc: 'El tiento cruza de borde a borde, en V.' }] },
-        { key: 'cuero2', label: 'Tiento', tipo: 'cuero', titulo: 'El cuero del tiento', hint: 'Queda lindo en un color que contraste.', si: (st) => st.trenzado === 'uno' || st.trenzado === 'ambos', excluir: 'cuero' },
+        { key: 'cuero2', label: 'Tiento', tipo: 'cuero', tiento: true, titulo: 'El color del tiento', hint: 'Queda lindo en un color que contraste.', si: (st) => st.trenzado === 'uno' || st.trenzado === 'ambos', excluir: 'cuero' },
         { key: 'deco', label: 'Decoración', titulo: 'La decoración', hint: 'De metal.', opciones: () => DECO_METAL.map((o) => ({ ...o, etiqueta: o.id === 'no' ? 'Incluido' : '+' + money(50) + ' a ' + money(100) })) },
         { key: 'cantidad', label: 'Cantidad', titulo: '¿Cuántas?', hint: 'Siempre ubicadas en forma pareja.', si: (st) => st.deco && st.deco !== 'no', opciones: () => CANTIDAD_COLLAR },
         METAL((st) => st.deco && st.deco !== 'no', (st) => st.deco === 'estrellas' || st.deco === 'estrellas-tachas'),
@@ -245,7 +246,7 @@
       if (i >= P.pasos.length) { const L = lineas(st); return L.length === meta.length && L.every((l) => meta.includes(l)) ? st : null; }
       const p = P.pasos[i];
       if (p.si && !p.si(st)) return buscar(st, i + 1);
-      const ops = p.tipo === 'cuero' ? D.cueros.filter((c) => !p.excluir || c.id !== st[p.excluir]).map((c) => c.id)
+      const ops = p.tipo === 'cuero' ? listaCu(p, st).map((c) => c.id)
         : p.opciones && !p.tipo ? p.opciones(st).map((o) => o.id) : null;
       if (!ops) return null;
       for (const id of ops) { const s2 = { ...st, [p.key]: id }; if (sirve(s2)) { const r = buscar(s2, i + 1); if (r) return r; } }
@@ -314,7 +315,7 @@
         <div class="swatches">${D.cueros.map((c) => { const k = state.cueros.indexOf(c.id); return swatch('cueros', c, k > -1, k > -1 ? k + 1 : ''); }).join('')}</div>
         ${selLine()}<p class="step__msg" data-msg aria-live="polite"></p>`;
     } else if (p.tipo === 'cuero') {
-      const lista = D.cueros.filter((c) => !p.excluir || c.id !== state[p.excluir]);
+      const lista = listaCu(p, state);
       h = `<h2 class="step__title">${typeof p.titulo === 'function' ? p.titulo(state) : p.titulo}</h2><p class="step__hint">${typeof p.hint === 'function' ? p.hint(state) : p.hint}</p>
         <div class="swatches">${lista.map((c) => swatch(p.key, c, state[p.key] === c.id, state[p.key] === c.id ? '✓' : '')).join('')}</div>
         ${selLine()}`;
