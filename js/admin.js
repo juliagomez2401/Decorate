@@ -2211,11 +2211,13 @@
     ['cinto:tachas', 'Cinto', 'Tachas en dos filas', 'remache', 42],
     ['cinto:tachas-medio', 'Cinto', 'Tachas en una fila', 'remache', 24],
     ['cinto:zigzag', 'Cinto', 'Tachas en zigzag', 'remache', null],
+    ['cinto:flecos', 'Cinto', 'Flecos de la faja', 'cuero', 0.06],
     ['porta-lentes:tachas-l', 'Estuche de lentes', 'Tachas en L', 'remache', null],
     ['porta-lentes:tachas-alrededor', 'Estuche de lentes', 'Tachas alrededor', 'remache', 30],
     ['porta-lentes:broche', 'Estuche de lentes', 'Broche de la tapa (con tapa)', 'boton', 1],
     ['porta-lentes:mosqueton', 'Estuche de lentes', 'Mosquetón (con dije)', 'mosqueton-9', 1],
     ['portafuego:mosqueton', 'Portafuego', 'Mosquetón', 'mosqueton-9', 1],
+    ['portafuego:flecos', 'Portafuego', 'Flecos', 'cuero', null],
     ...Object.entries(PF_U).flatMap(([u, t]) => [
       [`portafuego:remaches:${u}`, 'Portafuego', `Remaches ${t}`, 'remache', null],
       [`portafuego:estrellas:${u}`, 'Portafuego', `Estrellas ${t}`, 'estrella-remache', null],
@@ -2240,7 +2242,7 @@
     const st = (i.armado && i.armado.st) || {}, pz = i.armado && i.armado.p, H = [], col = colorDe(i, p);
     const add = (clave, por = 1) => {
       const x = LLEVA.find((y) => y.clave === clave); if (!x) return;
-      const id = x.mat === 'remache' || x.mat === 'ojalillo' ? x.mat + '-' + (col || '?') : x.mat;
+      const id = x.mat === 'cuero' ? 'cuero:' + (cuerosDe(i)[0] || '') : x.mat === 'remache' || x.mat === 'ojalillo' ? x.mat + '-' + (col || '?') : x.mat;
       const v = llevaDe(clave), nom = x.mat === 'remache' ? 'Remaches' + (COLOR_TXT[col] || '') : x.mat === 'ojalillo' ? 'Ojalillos' + (COLOR_TXT[col] || '') : '';
       const txt = /^(Remaches|Ojalillos)\b/.test(x.texto) ? x.texto.replace(/^(Remaches|Ojalillos)/, nom) : x.texto + (nom ? ` (${nom.toLowerCase()})` : '');
       H.push([id, v == null ? null : Number((v * por).toFixed(4)), `${txt}${x.costura ? ` × ${por} costuras` : ''}`, clave]);
@@ -2263,6 +2265,7 @@
       if (st.deco === 'tachas') add('cinto:tachas');
       if (st.deco === 'tachas-medio') add('cinto:tachas-medio');
       if (st.deco === 'zigzag') add('cinto:zigzag');
+      if (st.deco === 'flecos') add('cinto:flecos');
     } else if (pz === 'porta-lentes') {
       if (st.deco === 'l') add('porta-lentes:tachas-l');
       if (st.deco === 'alrededor') add('porta-lentes:tachas-alrededor');
@@ -2270,6 +2273,7 @@
       if (st.conDije === 'si') add('porta-lentes:mosqueton');
     } else if (pz === 'portafuego') {
       add('portafuego:mosqueton');
+      if (st.flecos === 'si') add('portafuego:flecos');
       const u = PF_U[st.ubicacion] ? st.ubicacion : null;
       if (u && st.deco === 'remaches') add(`portafuego:remaches:${u}`);
       if (u && st.deco === 'estrellas') add(`portafuego:estrellas:${u}`);
@@ -2294,20 +2298,31 @@
     }); });
     return { F, color: color.v };
   }
+  // cuánto cuero de cada color: el número de la pieza es para toda la pieza; si va en dos colores, el segundo lleva
+  // lo que diga «Del segundo color» (si está vacío, la mitad) y el principal el resto
+  function m2De(c, j, nCu) {
+    const t = c ? Number(c.m2) || 0 : 0; if (nCu < 2 || !t) return t;
+    let s2 = Number(c.m2_segundo) > 0 ? Number(c.m2_segundo) : t / 2; if (s2 >= t) s2 = t / 2;
+    return Number((j === 0 ? t - s2 : s2).toFixed(4));
+  }
   function lleva(p) {
     const L = [], sinDato = new Set();
     (p.items || []).forEach((i) => {
       if (!i.armado) return;
       const n = i.cantidad || 1, c = consumo.find((x) => x.id === PIEZA_C[tipoPieza(i)]);
       cuerosDe(i).forEach((cu, j) => {
-        const m2 = c && Number(j === 0 ? c.m2 : c.m2_segundo || c.m2);
+        const m2 = m2De(c, j, cuerosDe(i).length);
         const deRetazo = fuenteCu(p, cu) === 'retazo';
         if (m2 > 0) L.push(deRetazo ? { item: 'retazo:' + cu, cantidad: -Math.round(m2 * n * G_M2) } : { item: 'cuero:' + cu, cantidad: -m2 * n });
         else sinDato.add(c ? c.nombre : tipoPieza(i));
       });
       const h = hebillaDe(i); if (h && materiales.some((m) => m.id === 'hebilla-' + h)) L.push({ item: 'hebilla-' + h, cantidad: -n });
       const st = i.armado.st || {}; if (typeof st.dije === 'string' && materiales.some((m) => m.id === 'dije-' + st.dije)) L.push({ item: 'dije-' + st.dije, cantidad: -n });
-      herrajesDe(i, p).forEach(([id, c2]) => { if (c2 > 0 && materiales.some((m) => m.id === id)) L.push({ item: id, cantidad: -c2 * n }); });
+      herrajesDe(i, p).forEach(([id, c2]) => {
+        if (!(c2 > 0)) return;
+        if (id.startsWith('cuero:')) { const cu = id.slice(6); if (cu) L.push(fuenteCu(p, cu) === 'retazo' ? { item: 'retazo:' + cu, cantidad: -Math.round(c2 * n * G_M2) } : { item: id, cantidad: -c2 * n }); return; }
+        if (materiales.some((m) => m.id === id)) L.push({ item: id, cantidad: -c2 * n });
+      });
     });
     // una sola fila por material
     const J = []; L.forEach((x) => { const y = J.find((z) => z.item === x.item); if (y) y.cantidad = Number((y.cantidad + x.cantidad).toFixed(4)); else J.push({ ...x }); });
@@ -2357,10 +2372,10 @@
     (p.items || []).forEach((i) => {
       if (!i.armado) return;
       const n = i.cantidad || 1, c = consumo.find((x) => x.id === PIEZA_C[tipoPieza(i)]);
-      cuerosDe(i).forEach((cu, j) => { const m2 = c && Number(j === 0 ? c.m2 : c.m2_segundo || c.m2); filas.push(['Cuero ' + nombreDe('cuero:' + cu).toLowerCase(), m2 > 0 ? (fuenteCu(p, cu) === 'retazo' ? `${cant(Math.round(m2 * n * G_M2))} g` : `${cant(m2 * n)} m²`) : null, cu]); });
+      cuerosDe(i).forEach((cu, j) => { const m2 = m2De(c, j, cuerosDe(i).length); filas.push(['Cuero ' + nombreDe('cuero:' + cu).toLowerCase(), m2 > 0 ? (fuenteCu(p, cu) === 'retazo' ? `${cant(Math.round(m2 * n * G_M2))} g` : `${cant(m2 * n)} m²`) : null, cu]); });
       const h = hebillaDe(i); if (h) filas.push(['Hebilla ' + nombreHebilla(h).toLowerCase(), `${n} u.`]);
       const st = i.armado.st || {}; if (typeof st.dije === 'string') filas.push(['Dije ' + lindo(st.dije).toLowerCase(), `${n} u.`]);
-      herrajesDe(i, p).forEach(([id, c2, t, clave]) => { if (c2 != null || !clave) filas.push([t, c2 > 0 ? `${cant(c2 * n)} ${unidadDe(id) === 'metro' || id.startsWith('tiento') ? 'm' : unidadDe(id)}` : null]); });
+      herrajesDe(i, p).forEach(([id, c2, t, clave]) => { if (c2 != null || !clave) filas.push([t, c2 > 0 ? (id.startsWith('cuero:') ? (fuenteCu(p, id.slice(6)) === 'retazo' ? `${cant(Math.round(c2 * n * G_M2))} g` : `${cant(c2 * n)} m²`) : `${cant(c2 * n)} ${unidadDe(id) === 'metro' || id.startsWith('tiento') ? 'm' : unidadDe(id)}`) : null]); });
     });
     if (!filas.length) return `<p class="pn-ayuda">${p.items.some((i) => i.armado) ? 'No hay materiales para mostrar.' : 'Este pedido no viene del armador: anotá a mano lo que lleva.'}</p>`;
     const sin = filas.some((f) => f[1] == null);
@@ -2370,7 +2385,7 @@
   // lo que falta saber de un pedido, para anotarlo ahí mismo (y que quede para la próxima)
   function htmlFalta(p) {
     const { F, color } = faltaDe(p); if (!F.length && !color) return '';
-    const u = (id) => (id.startsWith('tiento') ? 'metros' : 'unidades');
+    const u = (id) => (id.startsWith('tiento') ? 'metros' : id.startsWith('cuero:') ? 'm²' : 'unidades');
     return `<div class="pn-aprende">
       <p class="pn-aprende__t">El panel todavía no sabe esto, porque es la primera vez que lo piden</p>
       ${color ? `<div class="pn-aprende__f"><span>¿Los remaches y ojalillos de este pedido son plateados o dorados?</span><span class="pn-aprende__b"><button type="button" class="pn-btn pn-btn--borde pn-btn--chico" data-metal-de="plata">Plateados</button><button type="button" class="pn-btn pn-btn--borde pn-btn--chico" data-metal-de="oro">Dorados</button></span></div>` : ''}
@@ -2383,7 +2398,8 @@
   async function completarUso(p, cuales) {
     const us = movs.filter((x) => x.pedido_id === p.id && x.tipo === 'uso'); if (!us.length) return;
     const ya = (k) => us.filter((u) => u.item === k).reduce((t, u) => t + Number(u.cantidad), 0);
-    const nuevos = lleva(p).L.filter((x) => cuales(x.item)).map((x) => ({ ...x, cantidad: Number((x.cantidad - ya(x.item)).toFixed(4)) })).filter((x) => x.cantidad < 0);
+    const nuevos = lleva(p).L.filter((x) => cuales(x.item) && !/^(cuero|retazo):/.test(x.item))   // el cuero de un pedido ya descontado no se recalcula
+      .map((x) => ({ ...x, cantidad: Number((x.cantidad - ya(x.item)).toFixed(4)) })).filter((x) => x.cantidad < 0);
     if (!nuevos.length) return;
     const r = await api('movimientos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(nuevos.map((x) => ({ ...x, tipo: 'uso', pedido_id: p.id, fecha: hoy() }))) });
     movs.unshift(...r); await cargarStock();
@@ -2560,7 +2576,7 @@
   function pintarLleva() {
     const caja = $('[data-lleva]'); if (!caja) return;
     if (faltaLL) { caja.innerHTML = '<p class="pn-falta"><b>Falta correr en Supabase el SQL del paso 34</b> para anotar cuánto lleva cada cosa.</p>'; return; }
-    const u = (x) => (x.mat.startsWith('tiento') ? 'm' : 'u.');
+    const u = (x) => (x.mat.startsWith('tiento') ? 'm' : x.mat === 'cuero' ? 'm²' : 'u.');
     const piezas = [...new Set(LLEVA.map((x) => x.pieza))], faltan = LLEVA.filter((x) => llevaDe(x.clave) == null).length;
     caja.innerHTML = `${faltan ? `<p class="pn-ayuda pn-lleva__n">Faltan ${faltan} de ${LLEVA.length}. No hace falta completarlas todas: lo que falte se pregunta cuando alguien lo pida.</p>` : ''}
       ${piezas.map((pz) => `<section class="pn-lleva"><h3 class="pn-lleva__t">${esc(pz)}</h3><ul>${LLEVA.filter((x) => x.pieza === pz).map((x) => {
@@ -2578,8 +2594,8 @@
         <div class="pn-mf__cuerpo">
           <h3 class="pn-mf__n">${esc(x.nombre)}</h3>
           <div class="pn-mf__campos pn-mf__campos--m2">
-            <label><span>Cuero principal</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2" type="number" min="0" step="any" inputmode="decimal" value="${x.m2 ?? ''}" aria-label="${esc(x.nombre)}: cuero principal"><small>m²</small></span></label>
-            <label><span>Segundo cuero</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2_segundo" type="number" min="0" step="any" inputmode="decimal" value="${x.m2_segundo ?? ''}" aria-label="${esc(x.nombre)}: segundo cuero"><small>m²</small></span></label>
+            <label><span>Toda la pieza</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2" type="number" min="0" step="any" inputmode="decimal" value="${x.m2 ?? ''}" aria-label="${esc(x.nombre)}: toda la pieza"><small>m²</small></span></label>
+            <label><span>Del segundo color</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2_segundo" placeholder="la mitad" type="number" min="0" step="any" inputmode="decimal" value="${x.m2_segundo ?? ''}" aria-label="${esc(x.nombre)}: del segundo color, si va en dos"><small>m²</small></span></label>
           </div>
         </div>
       </article>`).join('')}</div>`;
