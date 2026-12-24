@@ -1484,7 +1484,7 @@
   function renglon(l = {}) {
     return `<div class="pn-renglon" data-renglon>
       <div class="pn-renglon__que"><span>Qué</span><button type="button" class="pn-elegir" data-r-elegir>${queHtml(l.item || (l.cat ? 'cat:' + l.cat : ''))}</button><input type="hidden" data-r-que value="${esc(l.item || (l.cat ? 'cat:' + l.cat : ''))}"></div>
-      <label class="pn-renglon__cant" data-r-cant-l>Cantidad <span class="pn-renglon__u"><input data-r-cant type="number" min="0" step="any" inputmode="decimal" value="${l.cantidad ?? ''}"><small data-r-u></small></span></label>
+      <label class="pn-renglon__cant" data-r-cant-l><span>Cantidad <small data-r-u></small></span><input data-r-cant type="number" min="0" step="any" inputmode="decimal" value="${l.cantidad ?? ''}"></label>
       <label class="pn-renglon__det" data-r-det-l>Detalle <input data-r-det maxlength="120" value="${esc(l.detalle || '')}" placeholder="Ej.: anuncio de Instagram, 3 días"></label>
       <label class="pn-renglon__cu" data-r-cu-l><span><span data-r-cu-t>Cada uno</span> ($)</span><input data-r-cu type="number" min="0" step="any" inputmode="decimal" value="${l.item && l.cantidad > 0 && l.monto ? Number((l.monto / l.cantidad * (unidadDe(l.item) === 'g' ? 1000 : 1)).toFixed(2)) : ''}"></label>
       <label class="pn-renglon__monto"><span>Total ($)</span><input data-r-monto type="number" min="0" step="any" inputmode="decimal" value="${l.monto ?? ''}"></label>
@@ -1548,7 +1548,7 @@
       $$('[data-renglon]', rc).forEach((r) => {
         const q = $('[data-r-que]', r).value, mat = q && !q.startsWith('cat:'), u = mat ? unidadDe(q) : '';
         $('[data-r-cant-l]', r).hidden = !mat; $('[data-r-det-l]', r).hidden = mat; $('[data-r-cu-l]', r).hidden = !mat;
-        $('[data-r-u]', r).textContent = u;
+        $('[data-r-u]', r).textContent = u && u !== 'u.' ? `(${u})` : '';
         $('[data-r-cu-t]', r).textContent = u === 'u.' ? 'Cada uno' : u === 'g' ? 'El kg' : 'El ' + u;
       });
       $('[data-r-total]', cuerpo).textContent = money(leer().reduce((t, l) => t + l.monto, 0));
