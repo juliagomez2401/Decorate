@@ -11,6 +11,8 @@
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
   const $ = (s, c = document) => c.querySelector(s);
+  /* En el iPhone el teclado decimal pone coma: se pasa a punto mientras se escribe, así todo el panel la entiende. */
+  document.addEventListener('input', (e) => { const t = e.target; if (!t.matches || !t.matches('input[inputmode="decimal"]')) return; const v = t.value.replace(/,/g, '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); if (v !== t.value) t.value = v; }, true);
   const $$ = (s, c = document) => Array.from(c.querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (n) => (n == null || n === '' ? '—' : (Number(n) < 0 ? '−$' : '$') + Math.abs(Number(n)).toLocaleString('es-UY'));
@@ -981,7 +983,7 @@
   const uMat = (id) => { if (esRet(id)) return 'g'; const m = mat(id); return !m ? '' : m.unidad === 'unidad' ? 'u.' : m.unidad; };
   const filaMat = (x = { m: 'cuero-retazo', c: '' }) => `<div class="pn-mat" data-mat-fila>
       <select name="m" aria-label="Material">${opcionesMat(x.m)}</select>
-      <span class="pn-mat__c"><input name="c" type="number" step="any" min="0" inputmode="decimal" value="${x.c !== '' && esRet(x.m) ? Math.round(Number(x.c) * G_M2) : x.c}" aria-label="Cantidad"><i data-u>${uMat(x.m)}</i></span>
+      <span class="pn-mat__c"><input name="c" type="text" step="any" min="0" inputmode="decimal" value="${x.c !== '' && esRet(x.m) ? Math.round(Number(x.c) * G_M2) : x.c}" aria-label="Cantidad"><i data-u>${uMat(x.m)}</i></span>
       <span class="pn-mat__sub" data-sub></span>
       <button type="button" class="pn-mat__x" data-quitar aria-label="Quitar">×</button>
     </div>`;
@@ -1494,10 +1496,10 @@
   function renglon(l = {}) {
     return `<div class="pn-renglon" data-renglon>
       <div class="pn-renglon__que"><span>Qué</span><button type="button" class="pn-elegir" data-r-elegir>${queHtml(l.item || (l.cat ? 'cat:' + l.cat : ''))}</button><input type="hidden" data-r-que value="${esc(l.item || (l.cat ? 'cat:' + l.cat : ''))}"></div>
-      <label class="pn-renglon__cant" data-r-cant-l><span>Cantidad <small data-r-u></small></span><input data-r-cant type="number" min="0" step="any" inputmode="decimal" value="${l.cantidad ?? ''}"></label>
+      <label class="pn-renglon__cant" data-r-cant-l><span>Cantidad <small data-r-u></small></span><input data-r-cant type="text" min="0" step="any" inputmode="decimal" value="${l.cantidad ?? ''}"></label>
       <label class="pn-renglon__det" data-r-det-l>Detalle <input data-r-det maxlength="120" value="${esc(l.detalle || '')}" placeholder="Ej.: anuncio de Instagram, 3 días"></label>
-      <label class="pn-renglon__cu" data-r-cu-l><span><span data-r-cu-t>Cada uno</span> ($)</span><input data-r-cu type="number" min="0" step="any" inputmode="decimal" value="${l.item && l.cantidad > 0 && l.monto ? Number((l.monto / l.cantidad * (unidadDe(l.item) === 'g' ? 1000 : 1)).toFixed(2)) : ''}"></label>
-      <label class="pn-renglon__monto"><span>Total ($)</span><input data-r-monto type="number" min="0" step="any" inputmode="decimal" value="${l.monto ?? ''}"></label>
+      <label class="pn-renglon__cu" data-r-cu-l><span><span data-r-cu-t>Cada uno</span> ($)</span><input data-r-cu type="text" min="0" step="any" inputmode="decimal" value="${l.item && l.cantidad > 0 && l.monto ? Number((l.monto / l.cantidad * (unidadDe(l.item) === 'g' ? 1000 : 1)).toFixed(2)) : ''}"></label>
+      <label class="pn-renglon__monto"><span>Total ($)</span><input data-r-monto type="text" min="0" step="any" inputmode="decimal" value="${l.monto ?? ''}"></label>
       <button type="button" class="pn-mat__x" data-r-quitar aria-label="Quitar renglón">×</button>
     </div>`;
   }
@@ -1923,8 +1925,8 @@
       </header>
       ${poco(m) ? `<p class="pn-cu__alerta">${Number(m.cantidad) <= 0 ? 'Se terminó' : 'Se está terminando'}</p>` : ''}
       <div class="pn-cu__campos">
-        <label><span>Hay</span><span class="pn-cu__in"><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${u}</small></span></label>
-        <label><span>Avisar con</span><span class="pn-cu__in"><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${u}</small></span></label>
+        <label><span>Hay</span><span class="pn-cu__in"><input name="cantidad" type="text" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${u}</small></span></label>
+        <label><span>Avisar con</span><span class="pn-cu__in"><input name="minimo" type="text" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${u}</small></span></label>
       </div>
       ${info.length ? `<p class="pn-cu__info">${info.map(esc).join('. ')}.</p>` : ''}
       ${sin ? '<p class="pn-cu__sinst">Sin stock: no se ve en la web hasta que haya más.</p>' : ''}
@@ -1951,8 +1953,8 @@
         </dl>
         ${info.length ? `<p class="pn-mf__info">${info.map(esc).join('. ')}.</p>` : ''}
         <div class="pn-mf__campos">
-          <label><span>Hay</span><span class="pn-mf__in"><input name="cantidad" type="number" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${esc(u)}</small></span></label>
-          <label><span>Avisar con</span><span class="pn-mf__in"><input name="minimo" type="number" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${esc(u)}</small></span></label>
+          <label><span>Hay</span><span class="pn-mf__in"><input name="cantidad" type="text" min="0" step="any" inputmode="decimal" value="${m.cantidad ?? ''}" ${falta ? 'disabled' : ''} aria-label="Cuánto hay de ${esc(m.nombre)}"><small>${esc(u)}</small></span></label>
+          <label><span>Avisar con</span><span class="pn-mf__in"><input name="minimo" type="text" min="0" step="any" inputmode="decimal" value="${m.minimo ?? ''}" ${falta ? 'disabled' : ''} aria-label="Avisar cuando queden"><small>${esc(u)}</small></span></label>
         </div>
         ${(cu ? sinNada(cueros.find((c) => c.id === m.id) || m) : ['hebilla', 'dije'].includes(m.grupo) && m.cantidad != null && Number(m.cantidad) <= 0) && (cu ? m.en_web !== false : hw == null || hebWeb[hw]) ? '<p class="pn-mf__sinst">Sin stock: no se ve en la web hasta que haya más.</p>' : ''}
         ${cu ? `<label class="pn-check pn-mf__web"><input type="checkbox" data-cu-web="${esc(m.id)}" ${m.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label>` : ''}
@@ -2448,7 +2450,7 @@
     return `<div class="pn-aprende">
       <p class="pn-aprende__t">El panel todavía no sabe esto, porque es la primera vez que lo piden</p>
       ${color ? `<div class="pn-aprende__f"><span>¿Los remaches y ojalillos de este pedido son plateados o dorados?</span><span class="pn-aprende__b"><button type="button" class="pn-btn pn-btn--borde pn-btn--chico" data-metal-de="plata">Plateados</button><button type="button" class="pn-btn pn-btn--borde pn-btn--chico" data-metal-de="oro">Dorados</button></span></div>` : ''}
-      ${F.map((f) => `<div class="pn-aprende__f"><span>${esc(f.t)}${f.costura ? '' : ': ¿cuántos lleva una pieza?'}</span><span class="pn-aprende__b"><input type="number" min="0" step="any" inputmode="decimal" placeholder="${u(f.id)}" data-ll-cant="${esc(f.clave)}"><button type="button" class="pn-btn pn-btn--borde pn-btn--chico" data-ll-guardar="${esc(f.clave)}" data-ll-nombre="${esc(f.t)}">Guardar</button></span></div>`).join('')}
+      ${F.map((f) => `<div class="pn-aprende__f"><span>${esc(f.t)}${f.costura ? '' : ': ¿cuántos lleva una pieza?'}</span><span class="pn-aprende__b"><input type="text" min="0" step="any" inputmode="decimal" placeholder="${u(f.id)}" data-ll-cant="${esc(f.clave)}"><button type="button" class="pn-btn pn-btn--borde pn-btn--chico" data-ll-guardar="${esc(f.clave)}" data-ll-nombre="${esc(f.t)}">Guardar</button></span></div>`).join('')}
       ${F.length ? '<p class="pn-ayuda">Se guarda: la próxima vez que pidan lo mismo, se descuenta solo.</p>' : ''}
     </div>`;
   }
@@ -2474,7 +2476,7 @@
       ${faltaLL ? '<p class="pn-ayuda">Para que el panel aprenda cuánto lleva cada cosa, falta correr en Supabase el SQL del paso 34.</p>' : htmlFalta(p)}
       <div class="pn-pago-nuevo pn-pago-nuevo--mat">
         <label>Material <select data-mov-item>${opciones.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></label>
-        <label>Cantidad <input type="number" min="0" step="any" inputmode="decimal" data-mov-cant></label>
+        <label>Cantidad <input type="text" min="0" step="any" inputmode="decimal" data-mov-cant></label>
         <button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-mov-mas>Anotar</button>
       </div>`;
     caja.onchange = async (e) => {
@@ -2550,14 +2552,14 @@
             ${fotoWeb(x.id) ? `<div class="pn-ancho pn-ficha__web"><img src="img/cuero-${esc(x.id)}-sm.jpg" alt="" onerror="this.remove()"><div><label class="pn-check"><input type="checkbox" name="en_web" ${x.en_web !== false ? 'checked' : ''}> Se ofrece en «Armá el tuyo»</label><small>Así se ve en la web. Si no es este cuero, avisá antes de tildarlo.</small></div></div>`
               : '<div class="pn-ancho pn-ficha__web pn-ficha__web--no"><input type="checkbox" name="en_web" hidden><p>No se puede ofrecer en «Armá el tuyo»: <b>falta la foto</b> de este cuero.</p></div>'}
             <label>Dónde se compra <input name="proveedor" maxlength="80" value="${esc(x.proveedor || '')}" placeholder="Ej.: Casa Greco"></label>
-            ${x._ret ? `<label>Precio del kg ($) <input name="kg" type="number" min="0" step="any" inputmode="decimal" value="${(() => { const g = materiales.find((m) => m.id === 'cuero-retazo'); return g ? Math.round(Number(g.costo) * 1000 / G_M2) : ''; })()}"><small class="pn-ayuda">Es el mismo para todos los retazos.</small></label>` : `<label>Precio por m² ($) <input name="costo" type="number" min="0" step="any" inputmode="decimal" value="${x.costo ?? ''}" placeholder="${(() => { const g = x.grupo && materiales.find((m) => m.id === x.grupo); return g ? 'Si no, ' + Number(g.costo) + ' (' + esc(nombreGrupo(g)) + ')' : 'Ej.: 1500'; })()}"></label>`}
+            ${x._ret ? `<label>Precio del kg ($) <input name="kg" type="text" min="0" step="any" inputmode="decimal" value="${(() => { const g = materiales.find((m) => m.id === 'cuero-retazo'); return g ? Math.round(Number(g.costo) * 1000 / G_M2) : ''; })()}"><small class="pn-ayuda">Es el mismo para todos los retazos.</small></label>` : `<label>Precio por m² ($) <input name="costo" type="text" min="0" step="any" inputmode="decimal" value="${x.costo ?? ''}" placeholder="${(() => { const g = x.grupo && materiales.find((m) => m.id === x.grupo); return g ? 'Si no, ' + Number(g.costo) + ' (' + esc(nombreGrupo(g)) + ')' : 'Ej.: 1500'; })()}"></label>`}
             <label class="pn-ancho">Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: en Greco lo tienen solo en negro y suela"></label>
           </div>
         </div>` : `<div class="pn-bloque">
           <h3 class="pn-bloque__t">Datos</h3>
           <div class="pn-campos">
             <label class="pn-ancho">Nombre <input name="nombre" required maxlength="80" value="${esc(x.nombre)}"></label>
-            <label>Cuesta ($ por ${esc(x.unidad)}) <input name="costo" type="number" step="any" min="0" inputmode="decimal" value="${Number(x.costo)}"></label>
+            <label>Cuesta ($ por ${esc(x.unidad)}) <input name="costo" type="text" step="any" min="0" inputmode="decimal" value="${Number(x.costo)}"></label>
             <label>Nota <input name="nota" maxlength="300" value="${esc(x.nota || '')}" placeholder="Ej.: dónde se compra"></label>
           </div>
         </div>`}
@@ -2565,7 +2567,7 @@
           <h3 class="pn-bloque__t">Anotar un movimiento</h3>
           <div class="pn-pago-nuevo pn-pago-nuevo--mov">
             <label>Qué <select name="mtipo"><option value="compra">Compré</option><option value="ajuste-mas">Apareció de más</option><option value="ajuste-menos">Hay de menos</option><option value="uso">Lo usé</option></select></label>
-            <label>Cuánto (${u}) <input name="mcant" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label>Cuánto (${u}) <input name="mcant" type="text" min="0" step="any" inputmode="decimal"></label>
             <label>Nota <input name="mnota" maxlength="200" placeholder="Opcional"></label>
             <button class="pn-btn pn-btn--borde pn-btn--chico" type="button" data-mov-anotar>Anotar</button>
           </div>
@@ -2667,7 +2669,7 @@
   function pintarLleva() {
     const caja = $('[data-lleva]'); if (!caja) return;
     if (faltaLL) { caja.innerHTML = '<p class="pn-falta"><b>Falta correr en Supabase el SQL del paso 34</b> para anotar lo que lleva cada pieza.</p>'; return; }
-    const fila = (f, u) => `<li class="pn-ll__f${f.falta ? ' es-falta' : ''}${f.sub ? ' es-sub' : ''}"><span class="pn-ll__t">${esc(f.t)}${f.falta ? '<small>Falta</small>' : ''}</span><span class="pn-mf__in"><input type="number" min="0" step="any" inputmode="decimal" ${f.at} value="${f.v ?? ''}" placeholder="${esc(f.ph)}" aria-label="${esc(f.t)}"><small>${u}</small></span></li>`;
+    const fila = (f, u) => `<li class="pn-ll__f${f.falta ? ' es-falta' : ''}${f.sub ? ' es-sub' : ''}"><span class="pn-ll__t">${esc(f.t)}${f.falta ? '<small>Falta</small>' : ''}</span><span class="pn-mf__in"><input type="text" min="0" step="any" inputmode="decimal" ${f.at} value="${f.v ?? ''}" placeholder="${esc(f.ph)}" aria-label="${esc(f.t)}"><small>${u}</small></span></li>`;
     caja.innerHTML = `<div class="pn-ll">${PZ_LL.map((z, i) => {
       const { C, H } = filasLL(z), nf = [...C, ...H].filter((f) => f.falta).length;
       return `<article class="pn-ll__p" style="--i:${i}">
@@ -2689,8 +2691,8 @@
         <div class="pn-mf__cuerpo">
           <h3 class="pn-mf__n">${esc(x.nombre)}</h3>
           <div class="pn-mf__campos pn-mf__campos--m2">
-            <label><span>Toda la pieza</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2" type="number" min="0" step="any" inputmode="decimal" value="${x.m2 ?? ''}" aria-label="${esc(x.nombre)}: toda la pieza"><small>m²</small></span></label>
-            <label><span>Del segundo color</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2_segundo" placeholder="la mitad" type="number" min="0" step="any" inputmode="decimal" value="${x.m2_segundo ?? ''}" aria-label="${esc(x.nombre)}: del segundo color, si va en dos"><small>m²</small></span></label>
+            <label><span>Toda la pieza</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2" type="text" min="0" step="any" inputmode="decimal" value="${x.m2 ?? ''}" aria-label="${esc(x.nombre)}: toda la pieza"><small>m²</small></span></label>
+            <label><span>Del segundo color</span><span class="pn-mf__in"><input data-consumo-id="${esc(x.id)}" name="m2_segundo" placeholder="la mitad" type="text" min="0" step="any" inputmode="decimal" value="${x.m2_segundo ?? ''}" aria-label="${esc(x.nombre)}: del segundo color, si va en dos"><small>m²</small></span></label>
           </div>
         </div>
       </article>`).join('')}</div>`;
